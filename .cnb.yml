@@ -1,0 +1,17 @@
+$:
+  vscode:
+    - docker:
+        build: .ide/Dockerfile
+      services:
+        - name: vscode
+          options:
+            onlyPreview: true
+            launch: serve dist -s -l 8686
+            daemon: true
+            keepAliveTimeout: 2h
+      stages:
+        - name: build
+          script: |
+            cd /workspace
+            pnpm install
+            pnpm build
