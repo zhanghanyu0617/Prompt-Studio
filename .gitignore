@@ -4,3 +4,6 @@ dist
 .env.local
 *.local
 .DS_Store
+
+# 独立引导页项目（单独仓库部署）
+vibecoding-landing/
