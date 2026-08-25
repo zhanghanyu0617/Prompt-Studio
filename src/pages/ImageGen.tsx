@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, ExternalLink, ImageOff } from 'lucide-react'
+import { Download, ExternalLink, ImageOff, Wand2 } from 'lucide-react'
 import { invoke } from '../lib/api'
 import StatefulButton, { type ButtonStatus } from '../components/StatefulButton'
 import { IMAGE_RATIOS, IMAGE_RESOLUTIONS, IMAGE_STYLES } from '../lib/types'
@@ -40,9 +40,25 @@ export default function ImageGen() {
   const [status, setStatus] = useState<ButtonStatus>('idle')
   const [results, setResults] = useState<Result[]>([])
   const [error, setError] = useState('')
+  const [polishing, setPolishing] = useState(false)
 
   const unit = IMAGE_RESOLUTIONS.find((r) => r.key === resolution)?.cost ?? 1
   const cost = unit * count
+
+  async function polish() {
+    const text = prompt.trim()
+    if (!text || polishing) return
+    setError('')
+    setPolishing(true)
+    try {
+      const res = await invoke<{ polished: string }>('polish', { text })
+      setPrompt(res.polished)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setPolishing(false)
+    }
+  }
 
   async function generate() {
     if (!prompt.trim()) {
@@ -81,7 +97,18 @@ export default function ImageGen() {
         {/* 参数面板 */}
         <div className="card space-y-5 p-5">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-gray-500">提示词</label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-medium text-gray-500">提示词</label>
+              <button
+                onClick={polish}
+                disabled={!prompt.trim() || polishing}
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-40"
+                title="润色/优化为英文提示词（扣 5 次文本额度）"
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                {polishing ? '润色中…' : '润色'}
+              </button>
+            </div>
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
@@ -89,6 +116,7 @@ export default function ImageGen() {
               placeholder="描述你想要的画面，例如：一只橘猫坐在木桌上，柔和的室内光"
               className="input resize-none"
             />
+            <p className="mt-1 text-[11px] text-gray-400">发送时自动检测，非英文提示词将自动翻译（扣 5 次文本额度）</p>
           </div>
 
           <div>

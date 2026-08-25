@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Languages, Wand2, Sparkles } from 'lucide-react'
+import { ArrowUp, Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { invoke } from '../lib/api'
 
 interface Msg {
   role: 'user' | 'assistant'
   content: string
-  tag?: 'translate' | 'polish'
 }
 
 export default function Chat() {
   const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
-  const [toolLoading, setToolLoading] = useState<'translate' | 'polish' | null>(null)
   const [error, setError] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
 
@@ -64,38 +62,6 @@ export default function Chat() {
     }
   }
 
-  async function translate() {
-    const text = input.trim()
-    if (!text || toolLoading) return
-    setError('')
-    setToolLoading('translate')
-    try {
-      const res = await invoke<{ translated: string }>('translate', { text })
-      setMessages((m) => [...m, { role: 'assistant', content: res.translated, tag: 'translate' }])
-      setInput(res.translated)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setToolLoading(null)
-    }
-  }
-
-  async function polish() {
-    const text = input.trim()
-    if (!text || toolLoading) return
-    setError('')
-    setToolLoading('polish')
-    try {
-      const res = await invoke<{ polished: string }>('polish', { text })
-      setMessages((m) => [...m, { role: 'assistant', content: res.polished, tag: 'polish' }])
-      setInput(res.polished)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setToolLoading(null)
-    }
-  }
-
   return (
     <div className="mx-auto flex h-[calc(100vh-7rem)] max-w-3xl flex-col">
       {/* 消息列表 */}
@@ -123,15 +89,6 @@ export default function Chat() {
                 <Sparkles className="h-4 w-4 text-gray-600" />
               </div>
               <div className="min-w-0 flex-1">
-                {m.tag && (
-                  <span
-                    className={`mb-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      m.tag === 'translate' ? 'bg-sky-50 text-sky-600' : 'bg-amber-50 text-amber-600'
-                    }`}
-                  >
-                    {m.tag === 'translate' ? '翻译' : '润色'}
-                  </span>
-                )}
                 <div className="whitespace-pre-wrap text-sm leading-7 text-gray-800">{m.content}</div>
               </div>
             </div>
@@ -172,27 +129,7 @@ export default function Chat() {
             placeholder="输入消息…"
             className="w-full resize-none bg-transparent px-2 py-1.5 text-sm text-gray-900 outline-none placeholder:text-gray-400"
           />
-          <div className="flex items-center justify-between px-1 pb-0.5 pt-1">
-            <div className="flex gap-1.5">
-              <button
-                onClick={translate}
-                disabled={!input.trim() || !!toolLoading}
-                className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs text-gray-500 transition hover:bg-gray-200 hover:text-gray-900 disabled:opacity-40"
-                title="翻译成英文（扣 5 次）"
-              >
-                <Languages className="h-4 w-4" />
-                {toolLoading === 'translate' ? '翻译中…' : '翻译'}
-              </button>
-              <button
-                onClick={polish}
-                disabled={!input.trim() || !!toolLoading}
-                className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs text-gray-500 transition hover:bg-gray-200 hover:text-gray-900 disabled:opacity-40"
-                title="润色/优化提示词（扣 5 次）"
-              >
-                <Wand2 className="h-4 w-4" />
-                {toolLoading === 'polish' ? '润色中…' : '润色'}
-              </button>
-            </div>
+          <div className="flex items-center justify-end px-1 pb-0.5 pt-1">
             <button
               onClick={send}
               disabled={!input.trim() || loading}
@@ -203,7 +140,7 @@ export default function Chat() {
             </button>
           </div>
         </div>
-        <p className="mt-2 text-center text-[11px] text-gray-400">Enter 发送，Shift+Enter 换行 · 翻译 / 润色各扣 5 次文本额度</p>
+        <p className="mt-2 text-center text-[11px] text-gray-400">Enter 发送，Shift+Enter 换行</p>
       </div>
     </div>
   )

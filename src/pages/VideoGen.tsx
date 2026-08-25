@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, ExternalLink, Clapperboard, Loader2 } from 'lucide-react'
+import { Download, ExternalLink, Clapperboard, Loader2, Wand2 } from 'lucide-react'
 import { invoke, invokeGet } from '../lib/api'
 import StatefulButton, { type ButtonStatus } from '../components/StatefulButton'
 import { VIDEO_RESOLUTIONS } from '../lib/types'
@@ -13,10 +13,26 @@ export default function VideoGen() {
   const [progress, setProgress] = useState(0)
   const [resultUrl, setResultUrl] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [polishing, setPolishing] = useState(false)
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const rate = VIDEO_RESOLUTIONS.find((r) => r.key === resolution)?.costPerSec ?? 1
   const cost = rate * duration
+
+  async function polish() {
+    const text = prompt.trim()
+    if (!text || polishing) return
+    setError('')
+    setPolishing(true)
+    try {
+      const res = await invoke<{ polished: string }>('polish', { text })
+      setPrompt(res.polished)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setPolishing(false)
+    }
+  }
 
   function clearTimer() {
     if (pollTimer.current) {
@@ -87,7 +103,18 @@ export default function VideoGen() {
         {/* 参数面板 */}
         <div className="card space-y-5 p-5">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-gray-500">提示词</label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-medium text-gray-500">提示词</label>
+              <button
+                onClick={polish}
+                disabled={!prompt.trim() || polishing}
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-40"
+                title="润色/优化为英文提示词（扣 5 次文本额度）"
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                {polishing ? '润色中…' : '润色'}
+              </button>
+            </div>
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
@@ -95,6 +122,7 @@ export default function VideoGen() {
               placeholder="描述你想生成的视频画面，例如：海浪轻轻拍打夕阳下的沙滩"
               className="input resize-none"
             />
+            <p className="mt-1 text-[11px] text-gray-400">发送时自动检测，非英文提示词将自动翻译（扣 5 次文本额度）</p>
           </div>
 
           <div>
