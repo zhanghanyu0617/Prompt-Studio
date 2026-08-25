@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowUp, Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { invoke } from '../lib/api'
@@ -21,7 +22,7 @@ export default function Chat() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  }, [messages, loading])
 
   async function loadHistory() {
     const {
@@ -68,42 +69,75 @@ export default function Chat() {
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-2 py-4">
         {messages.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100">
-              <Sparkles className="h-7 w-7 text-gray-600" />
-            </div>
-            <p className="mt-4 text-lg font-medium text-gray-900">有什么可以帮你的？</p>
-            <p className="mt-1 text-sm text-gray-400">输入问题开始对话</p>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 shadow-xl shadow-violet-500/30"
+            >
+              <Sparkles className="h-8 w-8 text-white" />
+            </motion.div>
+            <motion.p
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.15 }}
+              className="mt-5 text-lg font-semibold text-gray-900"
+            >
+              有什么可以帮你的？
+            </motion.p>
+            <motion.p
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.25 }}
+              className="mt-1 text-sm text-gray-400"
+            >
+              输入问题开始对话
+            </motion.p>
           </div>
         )}
 
-        {messages.map((m, i) =>
-          m.role === 'user' ? (
-            <div key={i} className="flex justify-end">
-              <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl bg-gray-100 px-4 py-2.5 text-sm leading-relaxed text-gray-900">
-                {m.content}
-              </div>
-            </div>
-          ) : (
-            <div key={i} className="flex gap-3">
-              <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100">
-                <Sparkles className="h-4 w-4 text-gray-600" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="whitespace-pre-wrap text-sm leading-7 text-gray-800">{m.content}</div>
-              </div>
-            </div>
-          ),
-        )}
+        <AnimatePresence initial={false}>
+          {messages.map((m, i) =>
+            m.role === 'user' ? (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                className="flex justify-end"
+              >
+                <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-gradient-to-br from-indigo-500 to-violet-600 px-4 py-2.5 text-sm leading-relaxed text-white shadow-md shadow-violet-500/20">
+                  {m.content}
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                className="flex gap-3"
+              >
+                <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500">
+                  <Sparkles className="h-4 w-4 text-white" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="whitespace-pre-wrap text-sm leading-7 text-gray-800">{m.content}</div>
+                </div>
+              </motion.div>
+            ),
+          )}
+        </AnimatePresence>
 
         {loading && (
           <div className="flex gap-3">
-            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100">
-              <Sparkles className="h-4 w-4 text-gray-600" />
+            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500">
+              <Sparkles className="h-4 w-4 text-white" />
             </div>
             <div className="flex items-center gap-1.5 py-3">
-              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-300" />
-              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-300 [animation-delay:.15s]" />
-              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-300 [animation-delay:.3s]" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-violet-400" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-violet-400 [animation-delay:.15s]" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-violet-400 [animation-delay:.3s]" />
             </div>
           </div>
         )}
@@ -115,7 +149,7 @@ export default function Chat() {
         {error && (
           <p className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
         )}
-        <div className="rounded-[28px] border border-gray-200 bg-[#f7f7f7] p-2">
+        <div className="rounded-[28px] border border-gray-200/80 bg-white/80 p-2 shadow-lg shadow-gray-900/5 backdrop-blur transition focus-within:border-violet-300 focus-within:ring-4 focus-within:ring-violet-500/10">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -133,7 +167,7 @@ export default function Chat() {
             <button
               onClick={send}
               disabled={!input.trim() || loading}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-900 text-white transition hover:bg-gray-700 disabled:opacity-30"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white shadow-md shadow-violet-500/30 transition hover:shadow-lg disabled:opacity-30"
               title="发送"
             >
               <ArrowUp className="h-4 w-4" />

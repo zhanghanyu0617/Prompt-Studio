@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Download, ImageOff, Play } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Download, ImageOff, Play, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import Card3D from '../components/Card3D'
 
@@ -18,6 +19,7 @@ export default function History() {
   const [records, setRecords] = useState<Record[]>([])
   const [filter, setFilter] = useState<Filter>('all')
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
     load()
@@ -41,6 +43,12 @@ export default function History() {
     setLoading(false)
   }
 
+  async function refresh() {
+    setRefreshing(true)
+    await load()
+    setRefreshing(false)
+  }
+
   const filtered = records.filter((r) => filter === 'all' || r.type === filter)
 
   function remainingHours(expiresAt: string | null) {
@@ -56,28 +64,41 @@ export default function History() {
   ]
 
   return (
-    <div className="space-y-6">
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6"
+    >
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">历史记录</h1>
           <p className="mt-1 text-sm text-gray-500">图片与视频作品墙 · 生成后 72 小时自动删除</p>
         </div>
-        <button onClick={load} className="btn-ghost">刷新</button>
+        <button onClick={refresh} className="btn-ghost">
+          <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+          刷新
+        </button>
       </div>
 
       {/* 筛选 */}
-      <div className="flex gap-2">
+      <div className="inline-flex gap-1 rounded-2xl bg-gray-100/80 p-1">
         {tabs.map((t) => (
           <button
             key={t.key}
             onClick={() => setFilter(t.key)}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-              filter === t.key
-                ? 'bg-gray-100 text-gray-900 ring-1 ring-gray-200'
-                : 'text-gray-500 hover:bg-gray-100'
+            className={`relative rounded-xl px-5 py-2 text-sm font-medium transition ${
+              filter === t.key ? 'text-white' : 'text-gray-500 hover:text-gray-900'
             }`}
           >
-            {t.label}
+            {filter === t.key && (
+              <motion.span
+                layoutId="history-tab"
+                className="absolute inset-0 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-sm"
+                transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+              />
+            )}
+            <span className="relative">{t.label}</span>
           </button>
         ))}
       </div>
@@ -91,71 +112,83 @@ export default function History() {
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((r) => {
+          {filtered.map((r, i) => {
             const hours = remainingHours(r.expires_at)
             return (
-              <Card3D key={r.id} className="group">
-                <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-                  {/* 媒体区 */}
-                  <div className="relative aspect-square overflow-hidden bg-white">
-                    {r.type === 'image' ? (
-                      <a href={r.result_url} target="_blank" rel="noreferrer" className="block h-full w-full" title="查看原图">
-                        <img src={r.result_url} alt={r.prompt} className="h-full w-full object-cover" loading="lazy" />
-                      </a>
-                    ) : (
-                      <>
-                        <video src={r.result_url} className="h-full w-full object-cover" preload="metadata" muted />
-                        <a
-                          href={r.result_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition group-hover:opacity-100"
-                        >
-                          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 backdrop-blur">
-                            <Play className="h-6 w-6 text-gray-900" />
-                          </span>
+              <motion.div
+                key={r.id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: i * 0.05, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <Card3D className="group">
+                  <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+                    {/* 媒体区 */}
+                    <div className="relative aspect-square overflow-hidden bg-white">
+                      {r.type === 'image' ? (
+                        <a href={r.result_url} target="_blank" rel="noreferrer" className="block h-full w-full" title="查看原图">
+                          <img
+                            src={r.result_url}
+                            alt={r.prompt}
+                            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                            loading="lazy"
+                          />
                         </a>
-                      </>
-                    )}
-                  </div>
-
-                  {/* 信息区 */}
-                  <div className="p-4">
-                    <div className="flex items-center justify-between text-xs">
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 font-medium ${
-                          r.type === 'image' ? 'bg-cyan-50 text-cyan-600' : 'bg-violet-50 text-violet-600'
-                        }`}
-                      >
-                        {r.type === 'image' ? '图片' : '视频'}
-                      </span>
-                      {hours !== null && (
-                        <span className={hours <= 12 ? 'text-amber-500' : 'text-gray-400'}>
-                          {hours <= 0 ? '即将过期' : `${hours} 小时后过期`}
-                        </span>
+                      ) : (
+                        <>
+                          <video src={r.result_url} className="h-full w-full object-cover" preload="metadata" muted />
+                          <a
+                            href={r.result_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition group-hover:opacity-100"
+                          >
+                            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/90 backdrop-blur">
+                              <Play className="h-6 w-6 text-gray-900" />
+                            </span>
+                          </a>
+                        </>
                       )}
                     </div>
-                    <p className="mt-2 line-clamp-2 text-sm text-gray-700">{r.prompt}</p>
-                    <div className="mt-3 flex items-center justify-between">
-                      <span className="text-[11px] text-gray-400">
-                        {new Date(r.created_at).toLocaleString('zh-CN')}
-                      </span>
-                      <a
-                        href={r.result_url}
-                        download
-                        className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900"
-                        title="下载"
-                      >
-                        <Download className="h-4 w-4" />
-                      </a>
+
+                    {/* 信息区 */}
+                    <div className="p-4">
+                      <div className="flex items-center justify-between text-xs">
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 font-medium ${
+                            r.type === 'image' ? 'bg-indigo-50 text-indigo-600' : 'bg-fuchsia-50 text-fuchsia-600'
+                          }`}
+                        >
+                          {r.type === 'image' ? '图片' : '视频'}
+                        </span>
+                        {hours !== null && (
+                          <span className={hours <= 12 ? 'text-amber-500' : 'text-gray-400'}>
+                            {hours <= 0 ? '即将过期' : `${hours} 小时后过期`}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-2 line-clamp-2 text-sm text-gray-700">{r.prompt}</p>
+                      <div className="mt-3 flex items-center justify-between">
+                        <span className="text-[11px] text-gray-400">
+                          {new Date(r.created_at).toLocaleString('zh-CN')}
+                        </span>
+                        <a
+                          href={r.result_url}
+                          download
+                          className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900"
+                          title="下载"
+                        >
+                          <Download className="h-4 w-4" />
+                        </a>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </Card3D>
+                </Card3D>
+              </motion.div>
             )
           })}
         </div>
       )}
-    </div>
+    </motion.div>
   )
 }

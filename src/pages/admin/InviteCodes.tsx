@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { motion } from 'framer-motion'
 import { Plus, Trash2, Power } from 'lucide-react'
 import { invokeGet, invokeHttp } from '../../lib/api'
 
@@ -68,7 +69,11 @@ export default function InviteCodes() {
   }
 
   return (
-    <div>
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+    >
       <h1 className="text-2xl font-bold text-gray-900">邀请码管理</h1>
       <p className="mt-1 text-sm text-gray-500">生成、停用与删除邀请码</p>
 
@@ -102,7 +107,7 @@ export default function InviteCodes() {
           </thead>
           <tbody>
             {codes.map((c) => (
-              <tr key={c.id} className="border-b border-gray-200">
+              <tr key={c.id} className="border-b border-gray-200 transition hover:bg-gray-50/70">
                 <td className="px-4 py-3 font-mono text-gray-800">{c.code}</td>
                 <td className="px-4 py-3 text-gray-500">
                   {c.used_count} / {c.max_uses}
@@ -128,6 +133,6 @@ export default function InviteCodes() {
           </tbody>
         </table>
       </div>
-    </div>
+    </motion.div>
   )
 }

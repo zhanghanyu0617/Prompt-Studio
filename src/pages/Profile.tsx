@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { motion } from 'framer-motion'
 import { Crown, Check, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { invoke } from '../lib/api'
 import type { UserProfile, UserQuota } from '../lib/types'
+import CountUp from '../components/CountUp'
 
 const PLANS = [
   {
@@ -69,7 +71,6 @@ export default function Profile() {
         { plan, device },
       )
       if (res.qrcode) {
-        // 移动端直接拉起支付宝，PC 端显示二维码
         if (device === 'mobile') {
           const scheme = `alipayqr://platformapi/startapp?saId=10000007&qrcode=${encodeURIComponent(res.qrcode)}`
           window.location.href = scheme
@@ -91,25 +92,32 @@ export default function Profile() {
   const currentPlan = profile?.role === 'user' ? 'free' : (profile?.role ?? 'free')
 
   return (
-    <div className="space-y-6">
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6"
+    >
       <div>
         <h1 className="text-2xl font-bold text-gray-900">我的</h1>
         <p className="mt-1 text-sm text-gray-500">个人信息与套餐管理</p>
       </div>
 
       {/* 个人信息 */}
-      <div className="card p-6">
+      <div className="card overflow-hidden p-6">
         <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-xl font-bold text-gray-900">
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-xl font-bold text-white shadow-lg shadow-violet-500/30">
             {(profile?.nickname || profile?.email || '?').slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-lg font-semibold text-gray-900">{profile?.nickname || '未设置昵称'}</div>
+            <div className="text-lg font-bold text-gray-900">{profile?.nickname || '未设置昵称'}</div>
             <div className="truncate text-sm text-gray-500">{profile?.email}</div>
           </div>
           <span
-            className={`rounded-lg px-3 py-1 text-xs font-semibold ${
-              currentPlan === 'free' ? 'bg-gray-100 text-gray-700' : 'bg-amber-50 text-amber-600'
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+              currentPlan === 'free'
+                ? 'bg-gray-100 text-gray-700'
+                : 'bg-gradient-to-r from-amber-400 to-orange-500 text-white shadow-sm'
             }`}
           >
             {PLAN_LABEL[currentPlan] ?? currentPlan}
@@ -118,12 +126,14 @@ export default function Profile() {
 
         <div className="mt-5 grid grid-cols-3 gap-4 border-t border-gray-200 pt-5">
           {[
-            { label: '文本剩余', value: quota?.text_remaining ?? 0 },
-            { label: '图片剩余', value: quota?.image_remaining ?? 0 },
-            { label: '视频剩余', value: quota?.video_remaining ?? 0 },
+            { label: '文本剩余', value: quota?.text_remaining ?? 0, grad: 'from-indigo-500 to-violet-500' },
+            { label: '图片剩余', value: quota?.image_remaining ?? 0, grad: 'from-violet-500 to-fuchsia-500' },
+            { label: '视频剩余', value: quota?.video_remaining ?? 0, grad: 'from-fuchsia-500 to-rose-500' },
           ].map((x) => (
             <div key={x.label} className="text-center">
-              <div className="text-2xl font-bold text-gray-900">{x.value}</div>
+              <div className={`bg-gradient-to-r ${x.grad} bg-clip-text text-2xl font-bold text-transparent`}>
+                <CountUp value={x.value} />
+              </div>
               <div className="mt-1 text-xs text-gray-400">{x.label}</div>
             </div>
           ))}
@@ -138,55 +148,72 @@ export default function Profile() {
 
       {/* 套餐选择 */}
       <div className="grid gap-5 lg:grid-cols-3">
-        {PLANS.map((p) => (
-          <div
+        {PLANS.map((p, i) => (
+          <motion.div
             key={p.key}
-            className={`card relative p-6 ${p.highlight ? 'border-gray-300 ring-1 ring-gray-200' : ''}`}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: i * 0.1, ease: [0.22, 1, 0.36, 1] }}
+            className={
+              p.highlight
+                ? 'relative rounded-[26px] bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 p-[1.5px] shadow-xl shadow-violet-500/25'
+                : 'card card-hover relative'
+            }
           >
             {p.highlight && (
-              <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gray-900 px-3 py-1 text-[11px] font-semibold text-white">
+              <span className="absolute -top-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-violet-600 shadow-sm ring-1 ring-violet-100">
                 推荐
               </span>
             )}
-            <div className="flex items-center gap-2">
-              <Crown className={`h-5 w-5 ${p.key === 'free' ? 'text-gray-400' : 'text-amber-500'}`} />
-              <span className="text-lg font-bold text-gray-900">{p.name}</span>
+            <div className={`h-full rounded-[24px] ${p.highlight ? 'bg-white p-6' : 'p-6'}`}>
+              <div className="flex items-center gap-2">
+                <div
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                    p.key === 'free'
+                      ? 'bg-gray-100'
+                      : 'bg-gradient-to-br from-amber-400 to-orange-500 shadow-md shadow-amber-500/25'
+                  }`}
+                >
+                  <Crown className={`h-4 w-4 ${p.key === 'free' ? 'text-gray-400' : 'text-white'}`} />
+                </div>
+                <span className="text-lg font-bold text-gray-900">{p.name}</span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-1">
+                <span className="text-3xl font-bold text-gray-900">¥{p.price}</span>
+                <span className="text-xs text-gray-400">/ {p.desc}</span>
+              </div>
+              <ul className="mt-4 space-y-2">
+                {p.features.map((f) => (
+                  <li key={f} className="flex items-center gap-2 text-sm text-gray-500">
+                    <Check className="h-4 w-4 text-emerald-600" />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <button
+                onClick={() => upgrade(p.key)}
+                disabled={p.key === currentPlan || p.key === 'free' || !!paying}
+                className={`mt-6 w-full ${
+                  p.key === currentPlan || p.key === 'free'
+                    ? 'cursor-default rounded-xl border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-400'
+                    : 'btn-primary shine'
+                }`}
+              >
+                {p.key === currentPlan
+                  ? '当前套餐'
+                  : p.key === 'free'
+                    ? '基础套餐'
+                    : paying === p.key
+                      ? '跳转中…'
+                      : `升级 ${p.name}`}
+              </button>
             </div>
-            <div className="mt-3 flex items-baseline gap-1">
-              <span className="text-3xl font-bold text-gray-900">¥{p.price}</span>
-              <span className="text-xs text-gray-400">/ {p.desc}</span>
-            </div>
-            <ul className="mt-4 space-y-2">
-              {p.features.map((f) => (
-                <li key={f} className="flex items-center gap-2 text-sm text-gray-500">
-                  <Check className="h-4 w-4 text-emerald-600" />
-                  {f}
-                </li>
-              ))}
-            </ul>
-            <button
-              onClick={() => upgrade(p.key)}
-              disabled={p.key === currentPlan || p.key === 'free' || !!paying}
-              className={`mt-6 w-full ${
-                p.key === currentPlan || p.key === 'free'
-                  ? 'cursor-default rounded-xl border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-400'
-                  : 'btn-primary'
-              }`}
-            >
-              {p.key === currentPlan
-                ? '当前套餐'
-                : p.key === 'free'
-                  ? '基础套餐'
-                  : paying === p.key
-                    ? '跳转中…'
-                    : `升级 ${p.name}`}
-            </button>
-          </div>
+          </motion.div>
         ))}
       </div>
 
       {error && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
+        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
       )}
       <p className="text-center text-[11px] text-gray-400">
         支付由易支付平台处理 · 付款成功后自动开通套餐并发放额度
@@ -194,8 +221,19 @@ export default function Profile() {
 
       {/* 扫码支付弹窗 */}
       {qrInfo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-6">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => setQrInfo(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className="card w-full max-w-sm p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-gray-900">支付宝扫码支付</h3>
               <button
@@ -206,20 +244,22 @@ export default function Profile() {
               </button>
             </div>
             <div className="mt-4 flex flex-col items-center">
-              <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrInfo.qrcode)}`}
-                alt="支付二维码"
-                className="h-60 w-60 rounded-xl border border-gray-200"
-              />
+              <div className="rounded-2xl border border-gray-200 p-3 shadow-sm">
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrInfo.qrcode)}`}
+                  alt="支付二维码"
+                  className="h-56 w-56"
+                />
+              </div>
               <p className="mt-4 text-sm font-medium text-gray-900">
                 {qrInfo.name} · ¥{qrInfo.money}
               </p>
               <p className="mt-1 text-xs text-gray-400">请使用支付宝「扫一扫」完成支付</p>
               <p className="mt-3 text-[11px] text-gray-400">支付成功后自动开通套餐，如未到账请稍候刷新</p>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
-    </div>
+    </motion.div>
   )
 }

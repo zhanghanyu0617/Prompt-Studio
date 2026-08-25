@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
 import { Download, ExternalLink, Clapperboard, Loader2, Wand2 } from 'lucide-react'
 import { invoke, invokeGet } from '../lib/api'
 import StatefulButton, { type ButtonStatus } from '../components/StatefulButton'
@@ -58,7 +59,6 @@ export default function VideoGen() {
         setStatus('idle')
         return
       }
-      // 继续轮询
       pollTimer.current = setTimeout(() => poll(videoId), 5000)
     } catch (e) {
       setError((e as Error).message)
@@ -93,7 +93,12 @@ export default function VideoGen() {
   }
 
   return (
-    <div className="space-y-6">
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6"
+    >
       <div>
         <h1 className="text-2xl font-bold text-gray-900">视频生成</h1>
         <p className="mt-1 text-sm text-gray-500">输入提示词，选择分辨率与时长，生成动态视频</p>
@@ -108,7 +113,7 @@ export default function VideoGen() {
               <button
                 onClick={polish}
                 disabled={!prompt.trim() || polishing}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-40"
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-violet-600 transition hover:bg-violet-50 disabled:opacity-40"
                 title="润色/优化为英文提示词（扣 5 次文本额度）"
               >
                 <Wand2 className="h-3.5 w-3.5" />
@@ -143,9 +148,9 @@ export default function VideoGen() {
                 <button
                   key={r.key}
                   onClick={() => setResolution(r.key)}
-                  className={`rounded-lg border px-2 py-2 text-sm font-medium transition ${
+                  className={`rounded-xl border px-2 py-2 text-sm font-medium transition ${
                     resolution === r.key
-                      ? 'border-gray-300 bg-gray-100 text-gray-900'
+                      ? 'border-violet-300 bg-violet-50 text-violet-700 shadow-sm'
                       : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
                   }`}
                 >
@@ -168,9 +173,7 @@ export default function VideoGen() {
           </div>
 
           {error && (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
-              {error}
-            </p>
+            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
           )}
 
           <div className="flex items-center justify-between">
@@ -187,13 +190,14 @@ export default function VideoGen() {
 
           {status === 'loading' && (
             <div className="flex h-72 flex-col items-center justify-center">
-              <Loader2 className="h-12 w-12 animate-spin text-gray-900" />
+              <Loader2 className="h-12 w-12 animate-spin text-violet-500" />
               <p className="mt-4 text-sm text-gray-900">生成中，请稍候…</p>
               <p className="mt-1 text-xs text-gray-400">进度 {progress}%（约 1-2 分钟）</p>
               <div className="mt-4 h-2 w-56 overflow-hidden rounded-full bg-gray-100">
-                <div
-                  className="h-full rounded-full bg-emerald-400 transition-all"
-                  style={{ width: `${progress}%` }}
+                <motion.div
+                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500"
+                  animate={{ width: `${progress}%` }}
+                  transition={{ duration: 0.4, ease: 'easeOut' }}
                 />
               </div>
             </div>
@@ -207,8 +211,13 @@ export default function VideoGen() {
           )}
 
           {resultUrl && (
-            <div className="space-y-4">
-              <video src={resultUrl} controls className="w-full rounded-xl border border-gray-200" />
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-4"
+            >
+              <video src={resultUrl} controls className="w-full rounded-2xl border border-gray-200" />
               <div className="flex justify-end gap-2">
                 <a href={resultUrl} download className="btn-ghost">
                   <Download className="h-4 w-4" />
@@ -219,10 +228,10 @@ export default function VideoGen() {
                   新窗口打开
                 </a>
               </div>
-            </div>
+            </motion.div>
           )}
         </div>
       </div>
-    </div>
+    </motion.div>
   )
 }

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { MessageSquare, Image as ImageIcon, Clapperboard, Crown, RefreshCw } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { MessageSquare, Image as ImageIcon, Clapperboard, Crown, RefreshCw, Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { UserProfile, UserQuota, VideoPool } from '../lib/types'
+import CountUp from '../components/CountUp'
 
 const PLAN_TOTAL: Record<string, { text: number; image: number; video: number }> = {
   free: { text: 10, image: 3, video: 10 },
@@ -23,15 +25,16 @@ function Donut({ used, limit }: { used: number; limit: number }) {
   const c = 2 * Math.PI * r
   const pct = limit > 0 ? Math.min(1, used / limit) : 0
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="drop-shadow-[0_0_18px_rgba(139,92,246,0.35)]">
       <defs>
         <linearGradient id="donutGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#34d399" />
-          <stop offset="100%" stopColor="#2dd4bf" />
+          <stop offset="0%" stopColor="#6366f1" />
+          <stop offset="50%" stopColor="#8b5cf6" />
+          <stop offset="100%" stopColor="#d946ef" />
         </linearGradient>
       </defs>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1e293b" strokeWidth={stroke} />
-      <circle
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#f1f0f6" strokeWidth={stroke} />
+      <motion.circle
         cx={size / 2}
         cy={size / 2}
         r={r}
@@ -39,9 +42,11 @@ function Donut({ used, limit }: { used: number; limit: number }) {
         stroke="url(#donutGrad)"
         strokeWidth={stroke}
         strokeLinecap="round"
-        strokeDasharray={`${c * pct} ${c}`}
+        strokeDasharray={c}
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{ transition: 'stroke-dasharray .5s ease' }}
+        initial={{ strokeDashoffset: c }}
+        animate={{ strokeDashoffset: c * (1 - pct) }}
+        transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
       />
     </svg>
   )
@@ -108,9 +113,9 @@ export default function Home() {
   const total = PLAN_TOTAL[plan] ?? PLAN_TOTAL.free
 
   const quotaRows = [
-    { label: '文本对话', value: quota?.text_remaining ?? 0, total: total.text, to: '/chat', icon: MessageSquare },
-    { label: '图片生成', value: quota?.image_remaining ?? 0, total: total.image, to: '/image', icon: ImageIcon },
-    { label: '视频生成', value: quota?.video_remaining ?? 0, total: total.video, to: '/video', icon: Clapperboard },
+    { label: '文本对话', value: quota?.text_remaining ?? 0, total: total.text, to: '/chat', icon: MessageSquare, grad: 'from-indigo-500 to-violet-500' },
+    { label: '图片生成', value: quota?.image_remaining ?? 0, total: total.image, to: '/image', icon: ImageIcon, grad: 'from-violet-500 to-fuchsia-500' },
+    { label: '视频生成', value: quota?.video_remaining ?? 0, total: total.video, to: '/video', icon: Clapperboard, grad: 'from-fuchsia-500 to-rose-500' },
   ]
 
   if (loading) {
@@ -120,23 +125,35 @@ export default function Home() {
   return (
     <div className="space-y-6">
       {/* 顶部问候 */}
-      <div className="flex items-start justify-between">
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        className="flex items-start justify-between"
+      >
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">你好，{nickname} 👋</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            你好，{nickname} <span className="inline-block animate-float">👋</span>
+          </h1>
           <p className="mt-1 text-sm text-gray-500">欢迎回到 Prompt Studio</p>
         </div>
         <button onClick={refresh} className="btn-ghost" title="刷新">
           <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
           刷新
         </button>
-      </div>
+      </motion.div>
 
       <div className="grid gap-5 lg:grid-cols-3">
         {/* 个人额度 */}
-        <div className="card p-6">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+          className="card p-6"
+        >
           <h2 className="text-sm font-semibold text-gray-700">我的额度</h2>
           <div className="mt-5 space-y-5">
-            {quotaRows.map(({ label, value, total: t, to, icon: Icon }) => {
+            {quotaRows.map(({ label, value, total: t, to, icon: Icon, grad }) => {
               const pct = t > 0 ? Math.min(100, (value / t) * 100) : 0
               return (
                 <Link key={label} to={to} className="block group">
@@ -146,28 +163,36 @@ export default function Home() {
                       {label}
                     </span>
                     <span className="font-medium text-gray-800">
-                      {value} <span className="text-xs text-gray-400">/ {t}</span>
+                      <CountUp value={value} />{' '}
+                      <span className="text-xs text-gray-400">/ {t}</span>
                     </span>
                   </div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100">
-                    <div
-                      className="h-full rounded-full bg-emerald-400 transition-all group-hover:opacity-90"
-                      style={{ width: `${pct}%` }}
+                    <motion.div
+                      className={`h-full rounded-full bg-gradient-to-r ${grad}`}
+                      initial={{ width: 0 }}
+                      animate={{ width: `${pct}%` }}
+                      transition={{ duration: 1, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
                     />
                   </div>
                 </Link>
               )
             })}
           </div>
-        </div>
+        </motion.div>
 
         {/* 今日视频共享池环形图 */}
-        <div className="card flex flex-col items-center justify-center p-6">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="card flex flex-col items-center justify-center p-6"
+        >
           <h2 className="self-start text-sm font-semibold text-gray-700">今日视频共享池</h2>
           <div className="relative mt-2">
             <Donut used={pool.used} limit={pool.limit} />
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-3xl font-bold text-gray-900">{pool.remaining}</span>
+              <CountUp value={pool.remaining} className="text-3xl font-bold text-gray-900" />
               <span className="text-xs text-gray-400">剩余秒数</span>
             </div>
           </div>
@@ -177,14 +202,19 @@ export default function Home() {
           <p className="mt-1 text-center text-[11px] text-amber-500/80">
             池耗尽后，即使有个人额度也无法生成视频
           </p>
-        </div>
+        </motion.div>
 
         {/* 套餐状态 */}
-        <div className="card p-6">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          className="card overflow-hidden p-6"
+        >
           <h2 className="text-sm font-semibold text-gray-700">套餐状态</h2>
           <div className="mt-5 flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100">
-              <Crown className="h-6 w-6 text-amber-500" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 shadow-md shadow-amber-500/30">
+              <Crown className="h-6 w-6 text-white" />
             </div>
             <div>
               <div className="text-lg font-bold text-gray-900">{PLAN_LABEL[plan] ?? plan}</div>
@@ -197,33 +227,51 @@ export default function Home() {
               </div>
             </div>
           </div>
-          <Link to="/profile" className="btn-primary mt-6 w-full">
+          <Link to="/profile" className="btn-primary shine mt-6 w-full">
             <Crown className="h-4 w-4" />
             {plan === 'free' ? '升级套餐' : '管理套餐'}
           </Link>
-        </div>
+        </motion.div>
       </div>
 
       {/* 快捷入口 */}
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          { to: '/chat', title: '文本对话', desc: '与 AI 自由畅聊', icon: MessageSquare },
-          { to: '/image', title: '图片生成', desc: '一句话生成高质量图片', icon: ImageIcon },
-          { to: '/video', title: '视频生成', desc: '生成动态视频片段', icon: Clapperboard },
-        ].map(({ to, title, desc, icon: Icon }) => (
-          <Link key={to} to={to} className="card group p-5 transition hover:border-gray-300">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 group-hover:bg-gray-100">
-                <Icon className="h-5 w-5 text-gray-900" />
+          { to: '/chat', title: '文本对话', desc: '与 AI 自由畅聊', icon: MessageSquare, grad: 'from-indigo-500 to-violet-500' },
+          { to: '/image', title: '图片生成', desc: '一句话生成高质量图片', icon: ImageIcon, grad: 'from-violet-500 to-fuchsia-500' },
+          { to: '/video', title: '视频生成', desc: '生成动态视频片段', icon: Clapperboard, grad: 'from-fuchsia-500 to-rose-500' },
+        ].map(({ to, title, desc, icon: Icon, grad }, i) => (
+          <motion.div
+            key={to}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.4 + i * 0.1, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <Link to={to} className="card card-hover group flex items-center gap-3 p-5">
+              <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${grad} shadow-md shadow-violet-500/20 transition group-hover:scale-110`}>
+                <Icon className="h-5 w-5 text-white" />
               </div>
               <div>
                 <div className="text-sm font-semibold text-gray-900">{title}</div>
                 <div className="text-xs text-gray-400">{desc}</div>
               </div>
-            </div>
-          </Link>
+            </Link>
+          </motion.div>
         ))}
       </div>
+
+      {/* 提示条 */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.6, delay: 0.8 }}
+        className="card flex items-center gap-3 border-violet-200/60 bg-gradient-to-r from-indigo-50/70 via-violet-50/70 to-fuchsia-50/70 p-4"
+      >
+        <Sparkles className="h-4 w-4 shrink-0 text-violet-500" />
+        <p className="text-xs text-gray-500">
+          图片与视频提示词会自动检测英文，非英文内容将自动翻译为英文后再生成（翻译扣 5 次文本额度）。
+        </p>
+      </motion.div>
     </div>
   )
 }

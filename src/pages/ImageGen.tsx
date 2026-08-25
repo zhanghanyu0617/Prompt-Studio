@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { motion } from 'framer-motion'
 import { Download, ExternalLink, ImageOff, Wand2 } from 'lucide-react'
 import { invoke } from '../lib/api'
 import StatefulButton, { type ButtonStatus } from '../components/StatefulButton'
@@ -87,7 +88,12 @@ export default function ImageGen() {
   }
 
   return (
-    <div className="space-y-6">
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6"
+    >
       <div>
         <h1 className="text-2xl font-bold text-gray-900">图片生成</h1>
         <p className="mt-1 text-sm text-gray-500">输入提示词，选择参数，生成高质量图片</p>
@@ -102,7 +108,7 @@ export default function ImageGen() {
               <button
                 onClick={polish}
                 disabled={!prompt.trim() || polishing}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-40"
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-violet-600 transition hover:bg-violet-50 disabled:opacity-40"
                 title="润色/优化为英文提示词（扣 5 次文本额度）"
               >
                 <Wand2 className="h-3.5 w-3.5" />
@@ -128,9 +134,7 @@ export default function ImageGen() {
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-[11px] text-gray-400">
-              {MODELS.find((m) => m.id === model)?.desc}
-            </p>
+            <p className="mt-1 text-[11px] text-gray-400">{MODELS.find((m) => m.id === model)?.desc}</p>
           </div>
 
           <div>
@@ -140,9 +144,9 @@ export default function ImageGen() {
                 <button
                   key={r.key}
                   onClick={() => setResolution(r.key)}
-                  className={`rounded-lg border px-2 py-2 text-sm font-medium transition ${
+                  className={`rounded-xl border px-2 py-2 text-sm font-medium transition ${
                     resolution === r.key
-                      ? 'border-gray-300 bg-gray-100 text-gray-900'
+                      ? 'border-violet-300 bg-violet-50 text-violet-700 shadow-sm'
                       : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
                   }`}
                 >
@@ -159,9 +163,9 @@ export default function ImageGen() {
                 <button
                   key={r}
                   onClick={() => setRatio(r)}
-                  className={`rounded-lg border px-2 py-2 text-xs font-medium transition ${
+                  className={`rounded-xl border px-2 py-2 text-xs font-medium transition ${
                     ratio === r
-                      ? 'border-gray-300 bg-gray-100 text-gray-900'
+                      ? 'border-violet-300 bg-violet-50 text-violet-700 shadow-sm'
                       : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
                   }`}
                 >
@@ -199,9 +203,7 @@ export default function ImageGen() {
           </div>
 
           {error && (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
-              {error}
-            </p>
+            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
           )}
 
           <div className="flex items-center justify-between">
@@ -223,13 +225,23 @@ export default function ImageGen() {
           ) : (
             <div className={`grid gap-4 ${results.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
               {results.map((r, i) => (
-                <div key={i} className="group relative overflow-hidden rounded-xl border border-gray-200">
-                  <img src={r.url} alt={`生成图 ${i + 1}`} className="aspect-square w-full object-cover" />
+                <motion.div
+                  key={i}
+                  initial={{ opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.5, delay: i * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                  className="group relative overflow-hidden rounded-2xl border border-gray-200"
+                >
+                  <img
+                    src={r.url}
+                    alt={`生成图 ${i + 1}`}
+                    className="aspect-square w-full object-cover transition duration-500 group-hover:scale-105"
+                  />
                   <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-2 bg-gradient-to-t from-slate-950/90 to-transparent p-3 opacity-0 transition group-hover:opacity-100">
                     <a
                       href={r.url}
                       download
-                      className="rounded-lg bg-gray-100 p-2 text-gray-900 backdrop-blur hover:bg-white/20"
+                      className="rounded-lg bg-white/90 p-2 text-gray-900 backdrop-blur transition hover:bg-white"
                       title="下载"
                     >
                       <Download className="h-4 w-4" />
@@ -238,18 +250,18 @@ export default function ImageGen() {
                       href={r.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="rounded-lg bg-gray-100 p-2 text-gray-900 backdrop-blur hover:bg-white/20"
+                      className="rounded-lg bg-white/90 p-2 text-gray-900 backdrop-blur transition hover:bg-white"
                       title="新窗口打开"
                     >
                       <ExternalLink className="h-4 w-4" />
                     </a>
                   </div>
-                </div>
+                </motion.div>
               ))}
             </div>
           )}
         </div>
       </div>
-    </div>
+    </motion.div>
   )
 }

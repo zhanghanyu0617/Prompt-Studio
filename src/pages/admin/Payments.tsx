@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { motion } from 'framer-motion'
 import { invokeGet } from '../../lib/api'
 
 interface Payment {
@@ -37,7 +38,11 @@ export default function Payments() {
   }
 
   return (
-    <div>
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+    >
       <h1 className="text-2xl font-bold text-gray-900">支付记录</h1>
       <p className="mt-1 text-sm text-gray-500">查看所有支付流水</p>
 
@@ -77,7 +82,7 @@ export default function Payments() {
               </tr>
             ) : (
               payments.map((p) => (
-                <tr key={p.id} className="border-b border-gray-200">
+                <tr key={p.id} className="border-b border-gray-200 transition hover:bg-gray-50/70">
                   <td className="px-4 py-3 font-medium text-gray-900">¥{p.amount}</td>
                   <td className="px-4 py-3">
                     <span
@@ -101,6 +106,6 @@ export default function Payments() {
           </tbody>
         </table>
       </div>
-    </div>
+    </motion.div>
   )
 }

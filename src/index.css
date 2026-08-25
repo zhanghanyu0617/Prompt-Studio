@@ -4,6 +4,13 @@
 
 :root {
   color-scheme: light;
+  --brand-from: #6366f1;
+  --brand-mid: #8b5cf6;
+  --brand-to: #d946ef;
+  --ink: #0b0b12;
+  --ink-soft: #52525b;
+  --line: rgba(15, 15, 30, 0.08);
+  --card-shadow: 0 1px 2px rgba(15, 15, 30, 0.04), 0 12px 32px -12px rgba(15, 15, 30, 0.12);
 }
 
 html,
@@ -14,8 +21,10 @@ body,
 
 body {
   @apply antialiased;
-  background-color: #ffffff;
-  color: #171717;
+  background-color: #fbfbfe;
+  color: var(--ink);
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  text-rendering: optimizeLegibility;
 }
 
 ::-webkit-scrollbar {
@@ -23,51 +32,142 @@ body {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  @apply rounded-full;
-  background: #d4d4d4;
+  border-radius: 9999px;
+  background: rgba(15, 15, 30, 0.14);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 15, 30, 0.28);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 
 @layer components {
-  /* 白色主题 · 大圆角 */
+  /* 高级玻璃拟态卡片 */
   .card {
-    background-color: #ffffff;
-    border: 1px solid #e8e8e8;
+    position: relative;
+    background-color: rgba(255, 255, 255, 0.82);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--line);
     border-radius: 24px;
+    box-shadow: var(--card-shadow);
+  }
+
+  .card-hover {
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.35s ease;
+  }
+  .card-hover:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 2px 4px rgba(15, 15, 30, 0.04), 0 20px 48px -16px rgba(79, 70, 229, 0.22);
+    border-color: rgba(99, 102, 241, 0.22);
   }
 
   .input {
-    @apply w-full rounded-2xl px-4 py-2.5 text-sm outline-none transition placeholder:text-[#9ca3af];
-    background-color: #f7f7f7;
-    border: 1px solid #e8e8e8;
-    color: #171717;
+    @apply w-full rounded-2xl px-4 py-2.5 text-sm outline-none transition placeholder:text-[#a1a1aa];
+    background-color: rgba(255, 255, 255, 0.72);
+    border: 1px solid var(--line);
+    color: var(--ink);
   }
   .input:focus {
-    border-color: #9ca3af;
+    border-color: rgba(99, 102, 241, 0.55);
     background-color: #ffffff;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
-    background-color: #171717;
+    @apply relative inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
     color: #ffffff;
+    background-image: linear-gradient(135deg, var(--brand-from), var(--brand-mid) 52%, var(--brand-to));
+    background-size: 160% 160%;
+    box-shadow: 0 10px 24px -8px rgba(99, 102, 241, 0.55);
   }
   .btn-primary:hover:not(:disabled) {
-    background-color: #2f2f2f;
+    transform: translateY(-1px);
+    background-position: 100% 50%;
+    box-shadow: 0 14px 32px -8px rgba(139, 92, 246, 0.6);
+  }
+  .btn-primary:active:not(:disabled) {
+    transform: translateY(0);
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-2 text-sm transition;
-    border: 1px solid #e5e5e5;
-    color: #333333;
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-2 text-sm font-medium transition;
+    border: 1px solid var(--line);
+    color: var(--ink-soft);
+    background-color: rgba(255, 255, 255, 0.6);
   }
   .btn-ghost:hover {
-    background-color: #f5f5f5;
+    background-color: #ffffff;
+    color: var(--ink);
+    border-color: rgba(15, 15, 30, 0.16);
   }
 
   .text-muted {
-    color: #9ca3af;
+    color: #a1a1aa;
   }
+
+  /* 渐变文字 */
+  .text-gradient {
+    background-image: linear-gradient(120deg, var(--brand-from), var(--brand-mid), var(--brand-to));
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .text-gradient-animated {
+    animation: gradient-pan 6s ease infinite;
+  }
+
+  /* 玻璃拟态 */
+  .glass {
+    background-color: rgba(255, 255, 255, 0.65);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+  }
+
+  /* 网格纹理背景 */
+  .grid-bg {
+    background-image: linear-gradient(to right, rgba(15, 15, 30, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(15, 15, 30, 0.04) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 40%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 40%, transparent 100%);
+  }
+
+  /* 光泽扫过 */
+  .shine {
+    position: relative;
+    overflow: hidden;
+  }
+  .shine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.5) 50%, transparent 75%);
+    background-size: 200% 100%;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    pointer-events: none;
+  }
+  .shine:hover::after {
+    opacity: 1;
+    animation: shimmer 1.2s ease;
+  }
+}
+
+/* 背景光晕点 */
+.aurora-dot {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  opacity: 0.55;
+  pointer-events: none;
+  will-change: transform;
 }
