@@ -12,12 +12,13 @@ import {
   Ticket,
   ReceiptText,
   LogOut,
+  Sparkles,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { isCurrentUserAdmin } from '../lib/api'
 
 const USER_NAV = [
-  { to: '/', label: '首页', icon: Home, end: true },
+  { to: '/app', label: '首页', icon: Home, end: true },
   { to: '/chat', label: '对话', icon: MessageSquare },
   { to: '/image', label: '图片', icon: ImageIcon },
   { to: '/video', label: '视频', icon: Clapperboard },
@@ -32,7 +33,7 @@ const ADMIN_NAV = [
   { to: '/admin/payments', label: '支付记录', icon: ReceiptText },
 ]
 
-const REGULAR_PATHS = ['/', '/chat', '/image', '/video', '/history', '/profile']
+const REGULAR_PATHS = ['/app', '/chat', '/image', '/video', '/history', '/profile']
 
 export default function Layout() {
   const navigate = useNavigate()
@@ -90,8 +91,15 @@ export default function Layout() {
       {/* 左侧菜单 */}
       <aside className="flex w-64 shrink-0 flex-col bg-[#f7f7f7]">
         <div className="px-5 pb-4 pt-6">
-          <div className="text-base font-semibold tracking-tight text-gray-900">Prompt Studio</div>
-          <div className="mt-0.5 text-xs text-gray-400">{isAdmin ? '管理控制台' : 'AI 工作站'}</div>
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gray-900">
+              <Sparkles className="h-4.5 w-4.5 text-white" />
+            </div>
+            <div>
+              <div className="text-base font-semibold tracking-tight text-gray-900">Prompt Studio</div>
+              <div className="text-xs text-gray-400">{isAdmin ? '管理控制台' : 'AI 工作站'}</div>
+            </div>
+          </div>
         </div>
 
         <nav className="flex-1 space-y-0.5 px-3 py-2">
