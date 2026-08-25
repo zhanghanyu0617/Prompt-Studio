@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Crown, Check, X } from 'lucide-react'
+import { Crown, Check, X, Info, Lock } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { invoke } from '../lib/api'
 import type { UserProfile, UserQuota } from '../lib/types'
@@ -47,6 +47,8 @@ const PLANS = [
 
 const PLAN_LABEL: Record<string, string> = { free: '免费版', personal: '个人版', creator: '创作者版', studio: '工作室版' }
 
+const PAID_PLANS = new Set(['personal', 'creator', 'studio'])
+
 export default function Profile() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [quota, setQuota] = useState<UserQuota | null>(null)
@@ -54,6 +56,7 @@ export default function Profile() {
   const [error, setError] = useState('')
   const [fromSponsor, setFromSponsor] = useState(false)
   const [qrInfo, setQrInfo] = useState<{ qrcode: string; name: string; money: number; orderId: string } | null>(null)
+  const [upgradeBlocked, setUpgradeBlocked] = useState<string | null>(null)
 
   useEffect(() => {
     load()
@@ -105,6 +108,15 @@ export default function Profile() {
   }
 
   const currentPlan = profile?.role === 'user' ? 'free' : (profile?.role ?? 'free')
+
+  // 已订阅有效付费套餐时，禁止中途切换/升级，改弹提示卡片
+  function handlePlanClick(p: { key: string; name: string }) {
+    if (PAID_PLANS.has(currentPlan) && p.key !== currentPlan && PAID_PLANS.has(p.key)) {
+      setUpgradeBlocked(p.name)
+      return
+    }
+    upgrade(p.key)
+  }
 
   return (
     <motion.div
@@ -161,6 +173,14 @@ export default function Profile() {
         )}
       </div>
 
+      {/* 订阅提示 */}
+      <div className="flex items-start gap-2.5 rounded-2xl border border-gray-200 bg-gray-50/60 px-4 py-3 text-sm text-gray-500">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+        <span>
+          订阅后，在<strong className="font-semibold text-gray-700">当前套餐有效期内不可中途变更或升级</strong>；到期后可在本页重新选择套餐。
+        </span>
+      </div>
+
       {/* 套餐选择 */}
       <div className="grid gap-5 lg:grid-cols-3">
         {PLANS.map((p, i) => (
@@ -209,7 +229,7 @@ export default function Profile() {
                 ))}
               </ul>
               <button
-                onClick={() => upgrade(p.key)}
+                onClick={() => handlePlanClick(p)}
                 disabled={p.key === currentPlan || p.key === 'free' || !!paying}
                 className={`mt-6 w-full ${
                   p.key === currentPlan || p.key === 'free'
@@ -298,6 +318,39 @@ export default function Profile() {
               <p className="mt-1 text-xs text-gray-400">请使用支付宝「扫一扫」完成支付</p>
               <p className="mt-3 text-[11px] text-gray-400">支付成功后自动开通套餐，如未到账请稍候刷新</p>
             </div>
+          </motion.div>
+        </motion.div>
+      )}
+
+      {/* 不能中途升级提示卡片 */}
+      {upgradeBlocked && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => setUpgradeBlocked(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className="card w-full max-w-sm p-6 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-gray-100">
+              <Lock className="h-5 w-5 text-gray-600" />
+            </div>
+            <h3 className="mt-4 text-lg font-bold text-gray-900">当前套餐有效期内不可中途升级</h3>
+            <p className="mt-2 text-sm text-gray-500">
+              你已订阅「{PLAN_LABEL[currentPlan] ?? currentPlan}」，在本期到期前无法切换到「{upgradeBlocked}」。
+            </p>
+            <p className="mt-3 text-xs text-gray-400">到期后可在「我的」页面重新选择更高档次套餐。</p>
+            <button
+              onClick={() => setUpgradeBlocked(null)}
+              className="btn-primary shine mt-5 w-full"
+            >
+              我知道了
+            </button>
           </motion.div>
         </motion.div>
       )}
