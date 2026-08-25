@@ -104,7 +104,7 @@ export default function Home() {
   }
 
   const nickname = profile?.nickname || profile?.email?.split('@')[0] || '朋友'
-  const plan = profile?.role ?? 'free'
+  const plan = profile?.role === 'user' ? 'free' : (profile?.role ?? 'free')
   const total = PLAN_TOTAL[plan] ?? PLAN_TOTAL.free
 
   const quotaRows = [

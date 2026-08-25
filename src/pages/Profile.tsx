@@ -70,7 +70,7 @@ export default function Profile() {
     }
   }
 
-  const currentPlan = profile?.role ?? 'free'
+  const currentPlan = profile?.role === 'user' ? 'free' : (profile?.role ?? 'free')
 
   return (
     <div className="space-y-6">

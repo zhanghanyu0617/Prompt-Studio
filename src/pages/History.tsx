@@ -99,7 +99,9 @@ export default function History() {
                   {/* 媒体区 */}
                   <div className="relative aspect-square overflow-hidden bg-white">
                     {r.type === 'image' ? (
-                      <img src={r.result_url} alt={r.prompt} className="h-full w-full object-cover" loading="lazy" />
+                      <a href={r.result_url} target="_blank" rel="noreferrer" className="block h-full w-full" title="查看原图">
+                        <img src={r.result_url} alt={r.prompt} className="h-full w-full object-cover" loading="lazy" />
+                      </a>
                     ) : (
                       <>
                         <video src={r.result_url} className="h-full w-full object-cover" preload="metadata" muted />
