@@ -9,14 +9,16 @@ import SpotlightCard from '../components/SpotlightCard'
 
 const PLAN_TOTAL: Record<string, { text: number; image: number; video: number }> = {
   free: { text: 10, image: 3, video: 10 },
-  vip: { text: 100, image: 10, video: 60 },
-  svip: { text: 300, image: 20, video: 300 },
+  personal: { text: 50, image: 15, video: 30 },
+  creator: { text: 200, image: 50, video: 120 },
+  studio: { text: 1000, image: 300, video: 480 },
 }
 
 const PLAN_LABEL: Record<string, string> = {
   free: '免费版',
-  vip: 'VIP',
-  svip: 'SVIP',
+  personal: '个人版',
+  creator: '创作者版',
+  studio: '工作室版',
 }
 
 function Donut({ used, limit }: { used: number; limit: number }) {

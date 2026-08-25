@@ -12,28 +12,40 @@ const PLANS = [
     name: '免费版',
     price: 0,
     desc: '注册即送',
+    positioning: '基础体验',
     features: ['文本对话 10 次', '图片生成 3 张', '视频生成 10 秒'],
     highlight: false,
   },
   {
-    key: 'vip',
-    name: 'VIP',
-    price: 30,
+    key: 'personal',
+    name: '个人版',
+    price: 19.9,
     desc: '每月',
-    features: ['文本对话 100 次', '图片额度 10', '视频额度 60 秒'],
+    positioning: '尝鲜体验',
+    features: ['文本对话 50 次', '图片生成 15 张', '视频生成 30 秒'],
+    highlight: false,
+  },
+  {
+    key: 'creator',
+    name: '创作者版',
+    price: 49,
+    desc: '每月',
+    positioning: '主力进阶',
+    features: ['文本对话 200 次', '图片生成 50 张', '视频生成 120 秒'],
     highlight: true,
   },
   {
-    key: 'svip',
-    name: 'SVIP',
-    price: 70,
+    key: 'studio',
+    name: '工作室版',
+    price: 79,
     desc: '每月',
-    features: ['文本对话 300 次', '图片额度 20', '视频额度 300 秒'],
+    positioning: '重度 / 团队',
+    features: ['文本对话 1000 次', '图片生成 300 张', '视频生成 480 秒'],
     highlight: false,
   },
 ]
 
-const PLAN_LABEL: Record<string, string> = { free: '免费版', vip: 'VIP', svip: 'SVIP' }
+const PLAN_LABEL: Record<string, string> = { free: '免费版', personal: '个人版', creator: '创作者版', studio: '工作室版' }
 
 export default function Profile() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
@@ -180,6 +192,9 @@ export default function Profile() {
                   <Crown className={`h-4 w-4 ${p.key === 'free' ? 'text-gray-400' : 'text-white'}`} />
                 </div>
                 <span className="text-lg font-bold text-gray-900">{p.name}</span>
+                {p.positioning && (
+                  <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-500">{p.positioning}</span>
+                )}
               </div>
               <div className="mt-3 flex items-baseline gap-1">
                 <span className="text-3xl font-bold text-gray-900">¥{p.price}</span>

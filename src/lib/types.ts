@@ -2,7 +2,7 @@ export interface UserProfile {
   id: string
   email: string | null
   nickname: string | null
-  role: 'user' | 'vip' | 'svip'
+  role: 'user' | 'personal' | 'creator' | 'studio' | 'admin' | 'super_admin'
   vip_expires_at: string | null
   created_at: string
 }

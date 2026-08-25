@@ -22,8 +22,9 @@ interface UserDetail {
 const ROLE_LABEL: Record<string, string> = {
   user: '免费',
   free: '免费',
-  vip: 'VIP',
-  svip: 'SVIP',
+  personal: '个人版',
+  creator: '创作者版',
+  studio: '工作室版',
   admin: '管理员',
   super_admin: '超管',
 }
@@ -252,7 +253,7 @@ export default function Users() {
             <div className="mt-5">
               <h3 className="mb-2 text-xs font-medium text-gray-500">套餐（切换后额度自动同步）</h3>
               <div className="flex gap-2">
-                {['free', 'vip', 'svip'].map((r) => {
+                {['free', 'personal', 'creator', 'studio'].map((r) => {
                   const active = detail.user.role === r || (r === 'free' && detail.user.role === 'user')
                   return (
                     <button
@@ -266,7 +267,7 @@ export default function Users() {
                       }`}
                     >
                       {planSaving === r && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      {r === 'free' ? '免费' : r.toUpperCase()}
+                      {ROLE_LABEL[r] ?? r}
                     </button>
                   )
                 })}
