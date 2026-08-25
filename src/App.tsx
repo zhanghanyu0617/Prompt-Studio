@@ -9,6 +9,7 @@ import ImageGen from './pages/ImageGen'
 import VideoGen from './pages/VideoGen'
 import History from './pages/History'
 import Profile from './pages/Profile'
+import Sponsor from './pages/Sponsor'
 import AdminDashboard from './pages/admin/Dashboard'
 import AdminUsers from './pages/admin/Users'
 import AdminInviteCodes from './pages/admin/InviteCodes'
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="/video" element={<VideoGen />} />
           <Route path="/history" element={<History />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/sponsor" element={<Sponsor />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/admin/invite-codes" element={<AdminInviteCodes />} />

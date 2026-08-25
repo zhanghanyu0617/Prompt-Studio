@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
@@ -14,21 +14,33 @@ import {
   ReceiptText,
   LogOut,
   Sparkles,
+  AudioLines,
+  Presentation,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { isCurrentUserAdmin } from '../lib/api'
 import Aurora from './Aurora'
 
-const USER_NAV = [
+type NavItem = {
+  to: string
+  label: string
+  icon: typeof Home
+  end?: boolean
+  comingSoon?: boolean
+}
+
+const USER_NAV: NavItem[] = [
   { to: '/app', label: '首页', icon: Home, end: true },
   { to: '/chat', label: '对话', icon: MessageSquare },
   { to: '/image', label: '图片', icon: ImageIcon },
   { to: '/video', label: '视频', icon: Clapperboard },
+  { to: '/audio', label: '音频生成', icon: AudioLines, comingSoon: true },
+  { to: '/ppt', label: 'PPT 生成', icon: Presentation, comingSoon: true },
   { to: '/history', label: '历史记录', icon: History },
   { to: '/profile', label: '我的', icon: User },
 ]
 
-const ADMIN_NAV = [
+const ADMIN_NAV: NavItem[] = [
   { to: '/admin', label: '概览', icon: LayoutDashboard, end: true },
   { to: '/admin/users', label: '用户管理', icon: Users },
   { to: '/admin/invite-codes', label: '邀请码管理', icon: Ticket },
@@ -43,6 +55,38 @@ export default function Layout() {
   const [session, setSession] = useState<boolean | null>(null)
   const [email, setEmail] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
+  const [soon, setSoon] = useState<{ open: boolean; label: string }>({ open: false, label: '' })
+  const [soonCount, setSoonCount] = useState(5)
+  const soonTimer = useRef<number | null>(null)
+
+  const handleComingSoon = (label: string) => {
+    setSoon({ open: true, label })
+    setSoonCount(5)
+    if (soonTimer.current) clearInterval(soonTimer.current)
+    soonTimer.current = window.setInterval(() => {
+      setSoonCount((c) => (c <= 1 ? 0 : c - 1))
+    }, 1000)
+  }
+
+  const closeSoon = () => {
+    if (soonTimer.current) clearInterval(soonTimer.current)
+    setSoon({ open: false, label: '' })
+  }
+
+  useEffect(() => {
+    if (soon.open && soonCount === 0) {
+      if (soonTimer.current) clearInterval(soonTimer.current)
+      navigate('/sponsor')
+      setSoon({ open: false, label: '' })
+    }
+  }, [soon.open, soonCount])
+
+  useEffect(
+    () => () => {
+      if (soonTimer.current) clearInterval(soonTimer.current)
+    },
+    [],
+  )
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -84,8 +128,9 @@ export default function Layout() {
   }
 
   return (
-    <div className="flex h-full">
-      {/* 左侧菜单 */}
+    <>
+      <div className="flex h-full">
+        {/* 左侧菜单 */}
       <aside className="flex w-64 shrink-0 flex-col border-r border-gray-100/80 bg-white/70 backdrop-blur-xl">
         <div className="px-5 pb-4 pt-6">
           <div className="flex items-center gap-2.5">
@@ -100,33 +145,45 @@ export default function Layout() {
         </div>
 
         <nav className="flex-1 space-y-1.5 px-3 py-2">
-          {nav.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end}>
-              {({ isActive }) => (
-                <span className="relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors">
-                  {isActive && (
-                    <motion.span
-                      layoutId="nav-active"
-                      className="absolute inset-0 rounded-xl bg-white shadow-sm ring-1 ring-gray-100"
-                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+          {nav.map((item) =>
+            item.comingSoon ? (
+              <button
+                key={item.label}
+                onClick={() => handleComingSoon(item.label)}
+                className="group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors hover:bg-gray-100"
+              >
+                <item.icon className="relative h-4 w-4 shrink-0 text-gray-400 transition-colors group-hover:text-gray-700" />
+                <span className="relative font-medium text-gray-500 transition-colors group-hover:text-gray-900">{item.label}</span>
+                <span className="ml-auto rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">敬请期待</span>
+              </button>
+            ) : (
+              <NavLink key={item.to} to={item.to} end={item.end}>
+                {({ isActive }) => (
+                  <span className="relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors">
+                    {isActive && (
+                      <motion.span
+                        layoutId="nav-active"
+                        className="absolute inset-0 rounded-xl bg-white shadow-sm ring-1 ring-gray-100"
+                        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      />
+                    )}
+                    <item.icon
+                      className={`relative h-4 w-4 shrink-0 transition-colors ${
+                        isActive ? 'text-gray-900' : 'text-gray-400'
+                      }`}
                     />
-                  )}
-                  <Icon
-                    className={`relative h-4 w-4 shrink-0 transition-colors ${
-                      isActive ? 'text-gray-900' : 'text-gray-400'
-                    }`}
-                  />
-                  <span
-                    className={`relative font-medium transition-colors ${
-                      isActive ? 'text-gray-900' : 'text-gray-500'
-                    }`}
-                  >
-                    {label}
+                    <span
+                      className={`relative font-medium transition-colors ${
+                        isActive ? 'text-gray-900' : 'text-gray-500'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
                   </span>
-                </span>
-              )}
-            </NavLink>
-          ))}
+                )}
+              </NavLink>
+            ),
+          )}
         </nav>
 
         <div className="border-t border-gray-100 px-3 py-3">
@@ -158,5 +215,44 @@ export default function Layout() {
         </div>
       </main>
     </div>
+
+    {soon.open && (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      >
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94, y: 20 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          className="card w-full max-w-sm p-6 text-center"
+        >
+          <div className="text-4xl">🚧</div>
+          <h3 className="mt-3 text-lg font-bold text-gray-900">功能正在加班加点开发中</h3>
+          <p className="mt-2 text-sm text-gray-500">「{soon.label}」敬请期待～</p>
+          <p className="mt-4 text-sm text-gray-400">即将为你打开「请作者喝奶茶」加速通道…</p>
+          <div className="mt-3 text-3xl font-bold text-gray-900">{soonCount}s</div>
+          <div className="mt-5 flex gap-3">
+            <button
+              onClick={() => {
+                closeSoon()
+                navigate('/sponsor')
+              }}
+              className="btn-primary shine flex-1"
+            >
+              立即前往
+            </button>
+            <button
+              onClick={closeSoon}
+              className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-500 transition hover:bg-gray-50"
+            >
+              稍后再说
+            </button>
+          </div>
+        </motion.div>
+      </motion.div>
+    )}
+    </>
   )
 }
