@@ -99,11 +99,11 @@ export default function Layout() {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3 py-2">
+        <nav className="flex-1 space-y-1.5 px-3 py-2">
           {nav.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end}>
               {({ isActive }) => (
-                <span className="relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors">
+                <span className="relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors">
                   {isActive && (
                     <motion.span
                       layoutId="nav-active"
@@ -153,7 +153,7 @@ export default function Layout() {
       <main className="relative flex-1 overflow-y-auto">
         <Aurora className="opacity-50" />
         <div className="grid-bg absolute inset-0 opacity-60" />
-        <div className="relative mx-auto max-w-5xl px-6 py-8">
+        <div className="relative mx-auto max-w-6xl px-8 py-9">
           <Outlet />
         </div>
       </main>

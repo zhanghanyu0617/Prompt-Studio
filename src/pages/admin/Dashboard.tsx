@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Users, UserPlus, CircleDollarSign, ReceiptText } from 'lucide-react'
+import { Users, UserPlus, CircleDollarSign, ReceiptText, TrendingUp } from 'lucide-react'
 import { invokeGet } from '../../lib/api'
 import CountUp from '../../components/CountUp'
+import TrendChart from '../../components/TrendChart'
+
+interface ChartPoint {
+  date: string
+  label: string
+  registrations: number
+  revenue: number
+}
 
 interface Stats {
   totalUsers: number
@@ -11,6 +19,7 @@ interface Stats {
   totalPaid: number
   recentUsers: { id: string; email: string; nickname: string | null; role: string; created_at: string }[]
   recentPayments: { id: string; user_id: string; amount: number; status: string; created_at: string }[]
+  chart?: ChartPoint[]
 }
 
 export default function Dashboard() {
@@ -36,18 +45,23 @@ export default function Dashboard() {
     { label: '总订单数', value: stats?.totalOrders ?? 0, icon: ReceiptText, grad: 'from-gray-800 to-gray-600' },
   ]
 
+  const chartData = stats?.chart ?? []
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6"
     >
-      <h1 className="text-2xl font-bold text-gray-900">概览仪表盘</h1>
-      <p className="mt-1 text-sm text-gray-500">站点运营数据一览</p>
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">概览仪表盘</h1>
+        <p className="mt-1 text-sm text-gray-500">站点运营数据一览</p>
+      </div>
 
-      {error && <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>}
+      {error && <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>}
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c, i) => (
           <motion.div
             key={c.label}
@@ -69,7 +83,39 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-5 lg:grid-cols-2">
+      {/* 趋势图 */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        className="card p-6"
+      >
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100">
+              <TrendingUp className="h-4 w-4 text-gray-900" />
+            </div>
+            <h2 className="text-sm font-semibold text-gray-700">近 14 天趋势</h2>
+          </div>
+          <div className="flex items-center gap-4 text-xs text-gray-500">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-gray-900" />
+              注册数
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-0 w-4 border-t-2 border-dashed border-gray-400" />
+              付费金额
+            </span>
+          </div>
+        </div>
+        {chartData.length === 0 ? (
+          <div className="flex h-48 items-center justify-center text-sm text-gray-400">暂无趋势数据</div>
+        ) : (
+          <TrendChart data={chartData} />
+        )}
+      </motion.div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
         <div className="card p-5">
           <h2 className="mb-4 text-sm font-semibold text-gray-700">最近注册</h2>
           {!stats?.recentUsers?.length ? (
