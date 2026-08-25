@@ -40,10 +40,13 @@ export default function Profile() {
   const [quota, setQuota] = useState<UserQuota | null>(null)
   const [paying, setPaying] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [fromSponsor, setFromSponsor] = useState(false)
   const [qrInfo, setQrInfo] = useState<{ qrcode: string; name: string; money: number; orderId: string } | null>(null)
 
   useEffect(() => {
     load()
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('ref') === 'sponsor') setFromSponsor(true)
   }, [])
 
   async function load() {
@@ -210,6 +213,29 @@ export default function Profile() {
             </div>
           </motion.div>
         ))}
+      </div>
+
+      {/* 给作者回血 */}
+      <div className="card overflow-hidden p-6">
+        {fromSponsor && (
+          <p className="mb-4 rounded-xl bg-gradient-to-r from-gray-900 to-gray-700 px-3 py-2 text-center text-xs font-medium text-white">
+            你是从引导页来的吧？给作者回口血，它就能喝上奶茶了 🥤
+          </p>
+        )}
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="text-3xl">🩸</div>
+          <h3 className="text-lg font-bold text-gray-900">给作者回口血</h3>
+          <p className="max-w-md text-sm text-gray-500">
+            这个网站是穷鬼用 200 块零钱堆出来的。要是觉得好笑，就帮作者回口血吧 —— ¥199，够喝好几杯奶茶了。
+          </p>
+          <button
+            onClick={() => upgrade('sponsor')}
+            disabled={!!paying}
+            className="btn-primary shine mt-1 px-8"
+          >
+            {paying === 'sponsor' ? '跳转中…' : '帮作者回血 ¥199'}
+          </button>
+        </div>
       </div>
 
       {error && (
