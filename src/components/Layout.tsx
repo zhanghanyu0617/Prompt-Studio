@@ -127,6 +127,23 @@ export default function Layout() {
   const nav = isAdmin ? ADMIN_NAV : USER_NAV
   const showLabels = !collapsed || mobileOpen
 
+  /** 对话页需要占满整列高度且无多余内边距，其余页面用常规居中容器。 */
+  function RouteScopeMain() {
+    const isChat = location.pathname === '/chat'
+    if (isChat) {
+      return (
+        <div className="relative h-full">
+          <Outlet />
+        </div>
+      )
+    }
+    return (
+      <div className="relative mx-auto max-w-6xl px-8 py-9">
+        <Outlet />
+      </div>
+    )
+  }
+
   const toggleSidebar = () => {
     const isDesktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
     if (isDesktop) setCollapsed((c) => !c)
@@ -274,6 +291,7 @@ export default function Layout() {
           <div className="relative mx-auto max-w-6xl px-8 py-9">
             <Outlet />
           </div>
+          <RouteScopeMain />
         </main>
       </div>
 

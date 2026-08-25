@@ -70,9 +70,9 @@ export default function Chat() {
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-7rem)] max-w-3xl flex-col">
+    <div className="mx-auto flex h-full max-w-3xl flex-col px-2">
       {/* 消息列表 */}
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-2 py-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto py-4">
         {messages.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center">
             <motion.div
@@ -151,7 +151,7 @@ export default function Chat() {
       </div>
 
       {/* 输入区 */}
-      <div className="px-2 pb-2">
+      <div className="pb-3">
         {/* 模型选择 */}
         <div className="mb-2 flex items-center gap-2 px-1">
           <span className="text-xs text-gray-400">模型</span>
@@ -171,7 +171,7 @@ export default function Chat() {
         {error && (
           <p className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
         )}
-        <div className="rounded-[28px] border border-gray-200/80 bg-white/80 p-2 shadow-lg shadow-gray-900/5 backdrop-blur transition focus-within:border-gray-300 focus-within:ring-4 focus-within:ring-gray-900/5">
+        <div className="rounded-[28px] border border-gray-200/80 bg-white/80 px-2.5 py-1.5 shadow-lg shadow-gray-900/5 backdrop-blur transition focus-within:border-gray-300 focus-within:ring-4 focus-within:ring-gray-900/5">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -183,9 +183,9 @@ export default function Chat() {
             }}
             rows={2}
             placeholder="输入消息…"
-            className="w-full resize-none bg-transparent px-2 py-2 text-base text-gray-900 outline-none placeholder:text-gray-400"
+            className="w-full resize-none bg-transparent px-1.5 py-1.5 text-base text-gray-900 outline-none placeholder:text-gray-400"
           />
-          <div className="flex items-center justify-end px-1 pb-0.5 pt-1">
+          <div className="flex items-center justify-end px-1 pb-0.5 pt-0.5">
             <button
               onClick={send}
               disabled={!input.trim() || loading}
@@ -196,7 +196,7 @@ export default function Chat() {
             </button>
           </div>
         </div>
-        <p className="mt-2 text-center text-xs text-gray-400">Enter 发送，Shift+Enter 换行</p>
+        <p className="mt-1.5 text-center text-xs text-gray-400">Enter 发送，Shift+Enter 换行</p>
       </div>
     </div>
   )
