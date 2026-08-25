@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Crown, Check } from 'lucide-react'
+import { Crown, Check, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { invoke } from '../lib/api'
 import type { UserProfile, UserQuota } from '../lib/types'
@@ -38,6 +38,7 @@ export default function Profile() {
   const [quota, setQuota] = useState<UserQuota | null>(null)
   const [paying, setPaying] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [qrInfo, setQrInfo] = useState<{ qrcode: string; name: string; money: number; orderId: string } | null>(null)
 
   useEffect(() => {
     load()
@@ -62,10 +63,27 @@ export default function Profile() {
     setError('')
     setPaying(plan)
     try {
-      const res = await invoke<{ payUrl: string }>('payment-create', { plan })
-      window.location.href = res.payUrl
+      const device = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'pc'
+      const res = await invoke<{ qrcode: string; payurl: string; money: number; name: string; orderId: string }>(
+        'payment-create',
+        { plan, device },
+      )
+      if (res.qrcode) {
+        // 移动端直接拉起支付宝，PC 端显示二维码
+        if (device === 'mobile') {
+          const scheme = `alipayqr://platformapi/startapp?saId=10000007&qrcode=${encodeURIComponent(res.qrcode)}`
+          window.location.href = scheme
+        } else {
+          setQrInfo({ qrcode: res.qrcode, name: res.name, money: res.money, orderId: res.orderId })
+        }
+      } else if (res.payurl) {
+        window.location.href = res.payurl
+      } else {
+        setError('支付下单成功但未返回支付链接')
+      }
     } catch (e) {
       setError((e as Error).message)
+    } finally {
       setPaying(null)
     }
   }
@@ -173,6 +191,35 @@ export default function Profile() {
       <p className="text-center text-[11px] text-gray-400">
         支付由易支付平台处理 · 付款成功后自动开通套餐并发放额度
       </p>
+
+      {/* 扫码支付弹窗 */}
+      {qrInfo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-gray-900">支付宝扫码支付</h3>
+              <button
+                onClick={() => setQrInfo(null)}
+                className="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-4 flex flex-col items-center">
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrInfo.qrcode)}`}
+                alt="支付二维码"
+                className="h-60 w-60 rounded-xl border border-gray-200"
+              />
+              <p className="mt-4 text-sm font-medium text-gray-900">
+                {qrInfo.name} · ¥{qrInfo.money}
+              </p>
+              <p className="mt-1 text-xs text-gray-400">请使用支付宝「扫一扫」完成支付</p>
+              <p className="mt-3 text-[11px] text-gray-400">支付成功后自动开通套餐，如未到账请稍候刷新</p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
