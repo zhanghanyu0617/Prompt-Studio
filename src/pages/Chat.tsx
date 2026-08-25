@@ -9,9 +9,15 @@ interface Msg {
   content: string
 }
 
+const MODELS = [
+  { id: 'agnes-2.0-flash', label: 'Agnes 2.0 Flash' },
+  { id: 'agnes-2.5-flash', label: 'Agnes 2.5 Flash · 新' },
+]
+
 export default function Chat() {
   const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState('')
+  const [model, setModel] = useState('agnes-2.0-flash')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -54,7 +60,7 @@ export default function Chat() {
     setInput('')
     setLoading(true)
     try {
-      const res = await invoke<{ text: string }>('chat', { prompt: text })
+      const res = await invoke<{ text: string }>('chat', { prompt: text, model })
       setMessages((m) => [...m, { role: 'assistant', content: res.text }])
     } catch (e) {
       setMessages((m) => [...m, { role: 'assistant', content: `⚠️ ${(e as Error).message}` }])
@@ -81,7 +87,7 @@ export default function Chat() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.15 }}
-              className="mt-5 text-lg font-semibold text-gray-900"
+              className="mt-5 text-xl font-semibold text-gray-900"
             >
               有什么可以帮你的？
             </motion.p>
@@ -89,7 +95,7 @@ export default function Chat() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.25 }}
-              className="mt-1 text-sm text-gray-400"
+              className="mt-1 text-base text-gray-400"
             >
               输入问题开始对话
             </motion.p>
@@ -106,7 +112,7 @@ export default function Chat() {
                 transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                 className="flex justify-end"
               >
-                <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-gradient-to-br from-gray-900 to-gray-800 px-4 py-2.5 text-sm leading-relaxed text-white shadow-md shadow-black/10">
+                <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-gradient-to-br from-gray-900 to-gray-800 px-4 py-3 text-base leading-relaxed text-white shadow-md shadow-black/10">
                   {m.content}
                 </div>
               </motion.div>
@@ -122,7 +128,7 @@ export default function Chat() {
                   <Sparkles className="h-4 w-4 text-white" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="whitespace-pre-wrap text-sm leading-7 text-gray-800">{m.content}</div>
+                  <div className="whitespace-pre-wrap text-base leading-8 text-gray-800">{m.content}</div>
                 </div>
               </motion.div>
             ),
@@ -146,6 +152,22 @@ export default function Chat() {
 
       {/* 输入区 */}
       <div className="px-2 pb-2">
+        {/* 模型选择 */}
+        <div className="mb-2 flex items-center gap-2 px-1">
+          <span className="text-xs text-gray-400">模型</span>
+          <select
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            disabled={loading}
+            className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-sm font-medium text-gray-700 outline-none transition focus:border-gray-300 disabled:opacity-50"
+          >
+            {MODELS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </div>
         {error && (
           <p className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
         )}
@@ -161,7 +183,7 @@ export default function Chat() {
             }}
             rows={2}
             placeholder="输入消息…"
-            className="w-full resize-none bg-transparent px-2 py-1.5 text-sm text-gray-900 outline-none placeholder:text-gray-400"
+            className="w-full resize-none bg-transparent px-2 py-2 text-base text-gray-900 outline-none placeholder:text-gray-400"
           />
           <div className="flex items-center justify-end px-1 pb-0.5 pt-1">
             <button
@@ -174,7 +196,7 @@ export default function Chat() {
             </button>
           </div>
         </div>
-        <p className="mt-2 text-center text-[11px] text-gray-400">Enter 发送，Shift+Enter 换行</p>
+        <p className="mt-2 text-center text-xs text-gray-400">Enter 发送，Shift+Enter 换行</p>
       </div>
     </div>
   )

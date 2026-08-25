@@ -47,7 +47,7 @@ const FEATURES = [
 
 const PERKS = [
   { icon: Gift, title: '注册即送', desc: '文本 10 次 · 图片 3 张 · 视频 10 秒' },
-  { icon: Zap, title: '极速生成', desc: '基于 Agnes 先进模型，快速出图出片' },
+  { icon: Zap, title: '极速生成', desc: '基于 Agnes 2.5 对话模型，快速出图出片' },
   { icon: Shield, title: '安全可靠', desc: '邀请码注册，数据隔离，安心创作' },
 ]
 
