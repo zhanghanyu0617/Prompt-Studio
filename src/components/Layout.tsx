@@ -288,9 +288,6 @@ export default function Layout() {
         <main className="relative flex-1 overflow-y-auto">
           <Aurora className="opacity-50" />
           <div className="grid-bg absolute inset-0 opacity-60" />
-          <div className="relative mx-auto max-w-6xl px-8 py-9">
-            <Outlet />
-          </div>
           <RouteScopeMain />
         </main>
       </div>
