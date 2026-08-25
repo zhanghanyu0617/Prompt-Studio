@@ -108,7 +108,7 @@ export default function ImageGen() {
               <button
                 onClick={polish}
                 disabled={!prompt.trim() || polishing}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-violet-600 transition hover:bg-violet-50 disabled:opacity-40"
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-900 transition hover:bg-gray-100 disabled:opacity-40"
                 title="润色/优化为英文提示词（扣 5 次文本额度）"
               >
                 <Wand2 className="h-3.5 w-3.5" />
@@ -146,7 +146,7 @@ export default function ImageGen() {
                   onClick={() => setResolution(r.key)}
                   className={`rounded-xl border px-2 py-2 text-sm font-medium transition ${
                     resolution === r.key
-                      ? 'border-violet-300 bg-violet-50 text-violet-700 shadow-sm'
+                      ? 'border-gray-300 bg-gray-100 text-gray-900 shadow-sm'
                       : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
                   }`}
                 >
@@ -165,7 +165,7 @@ export default function ImageGen() {
                   onClick={() => setRatio(r)}
                   className={`rounded-xl border px-2 py-2 text-xs font-medium transition ${
                     ratio === r
-                      ? 'border-violet-300 bg-violet-50 text-violet-700 shadow-sm'
+                      ? 'border-gray-300 bg-gray-100 text-gray-900 shadow-sm'
                       : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
                   }`}
                 >

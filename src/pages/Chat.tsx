@@ -73,7 +73,7 @@ export default function Chat() {
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 shadow-xl shadow-violet-500/30"
+              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-gray-900 to-gray-700 shadow-xl shadow-black/20"
             >
               <Sparkles className="h-8 w-8 text-white" />
             </motion.div>
@@ -106,7 +106,7 @@ export default function Chat() {
                 transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                 className="flex justify-end"
               >
-                <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-gradient-to-br from-indigo-500 to-violet-600 px-4 py-2.5 text-sm leading-relaxed text-white shadow-md shadow-violet-500/20">
+                <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-gradient-to-br from-gray-900 to-gray-800 px-4 py-2.5 text-sm leading-relaxed text-white shadow-md shadow-black/10">
                   {m.content}
                 </div>
               </motion.div>
@@ -118,7 +118,7 @@ export default function Chat() {
                 transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                 className="flex gap-3"
               >
-                <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500">
+                <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700">
                   <Sparkles className="h-4 w-4 text-white" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -131,13 +131,13 @@ export default function Chat() {
 
         {loading && (
           <div className="flex gap-3">
-            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500">
+            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700">
               <Sparkles className="h-4 w-4 text-white" />
             </div>
             <div className="flex items-center gap-1.5 py-3">
-              <span className="h-2 w-2 animate-bounce rounded-full bg-violet-400" />
-              <span className="h-2 w-2 animate-bounce rounded-full bg-violet-400 [animation-delay:.15s]" />
-              <span className="h-2 w-2 animate-bounce rounded-full bg-violet-400 [animation-delay:.3s]" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:.15s]" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:.3s]" />
             </div>
           </div>
         )}
@@ -149,7 +149,7 @@ export default function Chat() {
         {error && (
           <p className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
         )}
-        <div className="rounded-[28px] border border-gray-200/80 bg-white/80 p-2 shadow-lg shadow-gray-900/5 backdrop-blur transition focus-within:border-violet-300 focus-within:ring-4 focus-within:ring-violet-500/10">
+        <div className="rounded-[28px] border border-gray-200/80 bg-white/80 p-2 shadow-lg shadow-gray-900/5 backdrop-blur transition focus-within:border-gray-300 focus-within:ring-4 focus-within:ring-gray-900/5">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -167,7 +167,7 @@ export default function Chat() {
             <button
               onClick={send}
               disabled={!input.trim() || loading}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white shadow-md shadow-violet-500/30 transition hover:shadow-lg disabled:opacity-30"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700 text-white shadow-md shadow-black/20 transition hover:shadow-lg disabled:opacity-30"
               title="发送"
             >
               <ArrowUp className="h-4 w-4" />

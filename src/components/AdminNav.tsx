@@ -18,7 +18,7 @@ export default function AdminNav() {
           className={({ isActive }) =>
             `rounded-lg px-4 py-2 text-sm font-medium transition ${
               isActive
-                ? 'bg-indigo-500/20 text-white ring-1 ring-indigo-500/40'
+                ? 'bg-black/20 text-white ring-1 ring-black/20'
                 : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
             }`
           }

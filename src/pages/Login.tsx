@@ -44,7 +44,7 @@ export default function Login() {
       <div className="relative hidden w-1/2 lg:block">
         <img src={SIDE_IMG} alt="AI 创作" className="absolute inset-0 h-full w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-br from-indigo-600/20 to-fuchsia-600/20 mix-blend-overlay" />
+        <div className="absolute inset-0 bg-gradient-to-br from-black/30 to-black/10 mix-blend-overlay" />
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
@@ -82,7 +82,7 @@ export default function Login() {
 
           <div className="card p-8">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 shadow-lg shadow-violet-500/30">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-gray-900 to-gray-700 shadow-lg shadow-black/20">
                 <Sparkles className="h-5 w-5 text-white" />
               </div>
               <div>
@@ -143,7 +143,7 @@ export default function Login() {
 
             <p className="mt-6 text-center text-sm text-gray-400">
               还没有账号？{' '}
-              <Link to="/register" className="font-medium text-violet-600 underline-offset-2 hover:underline">
+              <Link to="/register" className="font-medium text-gray-900 underline-offset-2 hover:underline">
                 免费注册
               </Link>
             </p>

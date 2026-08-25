@@ -94,7 +94,7 @@ export default function History() {
             {filter === t.key && (
               <motion.span
                 layoutId="history-tab"
-                className="absolute inset-0 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-sm"
+                className="absolute inset-0 rounded-xl bg-gradient-to-br from-gray-900 to-gray-800 shadow-sm"
                 transition={{ type: 'spring', stiffness: 380, damping: 32 }}
               />
             )}
@@ -156,7 +156,7 @@ export default function History() {
                       <div className="flex items-center justify-between text-xs">
                         <span
                           className={`rounded-md px-1.5 py-0.5 font-medium ${
-                            r.type === 'image' ? 'bg-indigo-50 text-indigo-600' : 'bg-fuchsia-50 text-fuchsia-600'
+                            r.type === 'image' ? 'bg-gray-100 text-gray-700' : 'bg-gray-100 text-gray-700'
                           }`}
                         >
                           {r.type === 'image' ? '图片' : '视频'}

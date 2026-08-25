@@ -26,7 +26,7 @@ export default function StatefulButton({
       type="button"
       onClick={onClick}
       disabled={disabled || status !== 'idle'}
-      className="relative inline-flex h-11 min-w-36 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-5 text-sm font-semibold text-white shadow-lg shadow-violet-500/30 transition hover:shadow-xl hover:shadow-violet-500/40 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
+      className="relative inline-flex h-11 min-w-36 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-r from-gray-900 to-gray-700 px-5 text-sm font-semibold text-white shadow-lg shadow-black/20 transition hover:shadow-xl hover:shadow-black/30 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
     >
       <AnimatePresence mode="wait" initial={false}>
         {status === 'idle' && (

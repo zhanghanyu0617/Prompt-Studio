@@ -5,6 +5,7 @@ import { MessageSquare, Image as ImageIcon, Clapperboard, Crown, RefreshCw, Spar
 import { supabase } from '../lib/supabase'
 import type { UserProfile, UserQuota, VideoPool } from '../lib/types'
 import CountUp from '../components/CountUp'
+import SpotlightCard from '../components/SpotlightCard'
 
 const PLAN_TOTAL: Record<string, { text: number; image: number; video: number }> = {
   free: { text: 10, image: 3, video: 10 },
@@ -25,12 +26,12 @@ function Donut({ used, limit }: { used: number; limit: number }) {
   const c = 2 * Math.PI * r
   const pct = limit > 0 ? Math.min(1, used / limit) : 0
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="drop-shadow-[0_0_18px_rgba(139,92,246,0.35)]">
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="drop-shadow-[0_0_16px_rgba(0,0,0,0.18)]">
       <defs>
         <linearGradient id="donutGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#6366f1" />
-          <stop offset="50%" stopColor="#8b5cf6" />
-          <stop offset="100%" stopColor="#d946ef" />
+          <stop offset="0%" stopColor="#0a0a0a" />
+          <stop offset="50%" stopColor="#3f3f46" />
+          <stop offset="100%" stopColor="#71717a" />
         </linearGradient>
       </defs>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#f1f0f6" strokeWidth={stroke} />
@@ -113,9 +114,9 @@ export default function Home() {
   const total = PLAN_TOTAL[plan] ?? PLAN_TOTAL.free
 
   const quotaRows = [
-    { label: '文本对话', value: quota?.text_remaining ?? 0, total: total.text, to: '/chat', icon: MessageSquare, grad: 'from-indigo-500 to-violet-500' },
-    { label: '图片生成', value: quota?.image_remaining ?? 0, total: total.image, to: '/image', icon: ImageIcon, grad: 'from-violet-500 to-fuchsia-500' },
-    { label: '视频生成', value: quota?.video_remaining ?? 0, total: total.video, to: '/video', icon: Clapperboard, grad: 'from-fuchsia-500 to-rose-500' },
+    { label: '文本对话', value: quota?.text_remaining ?? 0, total: total.text, to: '/chat', icon: MessageSquare, grad: 'from-gray-900 to-gray-700' },
+    { label: '图片生成', value: quota?.image_remaining ?? 0, total: total.image, to: '/image', icon: ImageIcon, grad: 'from-gray-900 to-gray-700' },
+    { label: '视频生成', value: quota?.video_remaining ?? 0, total: total.video, to: '/video', icon: Clapperboard, grad: 'from-gray-800 to-gray-600' },
   ]
 
   if (loading) {
@@ -149,8 +150,8 @@ export default function Home() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-          className="card p-6"
         >
+          <SpotlightCard className="card p-6">
           <h2 className="text-sm font-semibold text-gray-700">我的额度</h2>
           <div className="mt-5 space-y-5">
             {quotaRows.map(({ label, value, total: t, to, icon: Icon, grad }) => {
@@ -179,6 +180,7 @@ export default function Home() {
               )
             })}
           </div>
+          </SpotlightCard>
         </motion.div>
 
         {/* 今日视频共享池环形图 */}
@@ -186,8 +188,8 @@ export default function Home() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="card flex flex-col items-center justify-center p-6"
         >
+          <SpotlightCard className="card flex flex-col items-center justify-center p-6">
           <h2 className="self-start text-sm font-semibold text-gray-700">今日视频共享池</h2>
           <div className="relative mt-2">
             <Donut used={pool.used} limit={pool.limit} />
@@ -202,6 +204,7 @@ export default function Home() {
           <p className="mt-1 text-center text-[11px] text-amber-500/80">
             池耗尽后，即使有个人额度也无法生成视频
           </p>
+          </SpotlightCard>
         </motion.div>
 
         {/* 套餐状态 */}
@@ -209,8 +212,8 @@ export default function Home() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          className="card overflow-hidden p-6"
         >
+          <SpotlightCard className="card overflow-hidden p-6">
           <h2 className="text-sm font-semibold text-gray-700">套餐状态</h2>
           <div className="mt-5 flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 shadow-md shadow-amber-500/30">
@@ -231,15 +234,16 @@ export default function Home() {
             <Crown className="h-4 w-4" />
             {plan === 'free' ? '升级套餐' : '管理套餐'}
           </Link>
+          </SpotlightCard>
         </motion.div>
       </div>
 
       {/* 快捷入口 */}
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          { to: '/chat', title: '文本对话', desc: '与 AI 自由畅聊', icon: MessageSquare, grad: 'from-indigo-500 to-violet-500' },
-          { to: '/image', title: '图片生成', desc: '一句话生成高质量图片', icon: ImageIcon, grad: 'from-violet-500 to-fuchsia-500' },
-          { to: '/video', title: '视频生成', desc: '生成动态视频片段', icon: Clapperboard, grad: 'from-fuchsia-500 to-rose-500' },
+          { to: '/chat', title: '文本对话', desc: '与 AI 自由畅聊', icon: MessageSquare, grad: 'from-gray-900 to-gray-700' },
+          { to: '/image', title: '图片生成', desc: '一句话生成高质量图片', icon: ImageIcon, grad: 'from-gray-900 to-gray-700' },
+          { to: '/video', title: '视频生成', desc: '生成动态视频片段', icon: Clapperboard, grad: 'from-gray-800 to-gray-600' },
         ].map(({ to, title, desc, icon: Icon, grad }, i) => (
           <motion.div
             key={to}
@@ -247,15 +251,17 @@ export default function Home() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.4 + i * 0.1, ease: [0.22, 1, 0.36, 1] }}
           >
-            <Link to={to} className="card card-hover group flex items-center gap-3 p-5">
-              <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${grad} shadow-md shadow-violet-500/20 transition group-hover:scale-110`}>
-                <Icon className="h-5 w-5 text-white" />
-              </div>
-              <div>
-                <div className="text-sm font-semibold text-gray-900">{title}</div>
-                <div className="text-xs text-gray-400">{desc}</div>
-              </div>
-            </Link>
+            <SpotlightCard className="card card-hover">
+              <Link to={to} className="group flex items-center gap-3 p-5">
+                <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${grad} shadow-md shadow-black/10 transition group-hover:scale-110`}>
+                  <Icon className="h-5 w-5 text-white" />
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-gray-900">{title}</div>
+                  <div className="text-xs text-gray-400">{desc}</div>
+                </div>
+              </Link>
+            </SpotlightCard>
           </motion.div>
         ))}
       </div>
@@ -265,9 +271,9 @@ export default function Home() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.6, delay: 0.8 }}
-        className="card flex items-center gap-3 border-violet-200/60 bg-gradient-to-r from-indigo-50/70 via-violet-50/70 to-fuchsia-50/70 p-4"
+        className="card flex items-center gap-3 border-gray-200 bg-gradient-to-r from-gray-50 via-gray-50 to-gray-50 p-4"
       >
-        <Sparkles className="h-4 w-4 shrink-0 text-violet-500" />
+        <Sparkles className="h-4 w-4 shrink-0 text-gray-500" />
         <p className="text-xs text-gray-500">
           图片与视频提示词会自动检测英文，非英文内容将自动翻译为英文后再生成（翻译扣 5 次文本额度）。
         </p>

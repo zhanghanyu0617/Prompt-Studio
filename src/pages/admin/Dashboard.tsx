@@ -30,10 +30,10 @@ export default function Dashboard() {
   }
 
   const cards = [
-    { label: '总用户数', value: stats?.totalUsers ?? 0, icon: Users, grad: 'from-indigo-500 to-violet-500' },
+    { label: '总用户数', value: stats?.totalUsers ?? 0, icon: Users, grad: 'from-gray-900 to-gray-700' },
     { label: '今日注册', value: stats?.todayRegistered ?? 0, icon: UserPlus, grad: 'from-emerald-500 to-teal-500' },
     { label: '总付费金额', value: stats?.totalPaid ?? 0, icon: CircleDollarSign, grad: 'from-amber-500 to-orange-500', money: true },
-    { label: '总订单数', value: stats?.totalOrders ?? 0, icon: ReceiptText, grad: 'from-fuchsia-500 to-rose-500' },
+    { label: '总订单数', value: stats?.totalOrders ?? 0, icon: ReceiptText, grad: 'from-gray-800 to-gray-600' },
   ]
 
   return (
@@ -58,7 +58,7 @@ export default function Dashboard() {
           >
             <div className="flex items-center justify-between">
               <span className="text-sm text-gray-500">{c.label}</span>
-              <div className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${c.grad} shadow-md shadow-violet-500/20`}>
+              <div className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${c.grad} shadow-md shadow-black/10`}>
                 <c.icon className="h-4 w-4 text-white" />
               </div>
             </div>

@@ -106,7 +106,7 @@ export default function Profile() {
       {/* 个人信息 */}
       <div className="card overflow-hidden p-6">
         <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-xl font-bold text-white shadow-lg shadow-violet-500/30">
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700 text-xl font-bold text-white shadow-lg shadow-black/20">
             {(profile?.nickname || profile?.email || '?').slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
@@ -126,9 +126,9 @@ export default function Profile() {
 
         <div className="mt-5 grid grid-cols-3 gap-4 border-t border-gray-200 pt-5">
           {[
-            { label: '文本剩余', value: quota?.text_remaining ?? 0, grad: 'from-indigo-500 to-violet-500' },
-            { label: '图片剩余', value: quota?.image_remaining ?? 0, grad: 'from-violet-500 to-fuchsia-500' },
-            { label: '视频剩余', value: quota?.video_remaining ?? 0, grad: 'from-fuchsia-500 to-rose-500' },
+            { label: '文本剩余', value: quota?.text_remaining ?? 0, grad: 'from-gray-900 to-gray-700' },
+            { label: '图片剩余', value: quota?.image_remaining ?? 0, grad: 'from-gray-900 to-gray-700' },
+            { label: '视频剩余', value: quota?.video_remaining ?? 0, grad: 'from-gray-800 to-gray-600' },
           ].map((x) => (
             <div key={x.label} className="text-center">
               <div className={`bg-gradient-to-r ${x.grad} bg-clip-text text-2xl font-bold text-transparent`}>
@@ -156,12 +156,12 @@ export default function Profile() {
             transition={{ duration: 0.5, delay: i * 0.1, ease: [0.22, 1, 0.36, 1] }}
             className={
               p.highlight
-                ? 'relative rounded-[26px] bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 p-[1.5px] shadow-xl shadow-violet-500/25'
+                ? 'relative rounded-[26px] bg-gradient-to-br from-gray-900 to-gray-700 p-[1.5px] shadow-xl shadow-black/10'
                 : 'card card-hover relative'
             }
           >
             {p.highlight && (
-              <span className="absolute -top-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-violet-600 shadow-sm ring-1 ring-violet-100">
+              <span className="absolute -top-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-gray-900 shadow-sm ring-1 ring-gray-200">
                 推荐
               </span>
             )}

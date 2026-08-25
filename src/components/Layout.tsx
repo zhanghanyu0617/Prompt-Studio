@@ -89,7 +89,7 @@ export default function Layout() {
       <aside className="flex w-64 shrink-0 flex-col border-r border-gray-100/80 bg-white/70 backdrop-blur-xl">
         <div className="px-5 pb-4 pt-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 shadow-lg shadow-violet-500/30">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-gray-900 to-gray-700 shadow-lg shadow-black/20">
               <Sparkles className="h-4 w-4 text-white" />
             </div>
             <div>
@@ -113,7 +113,7 @@ export default function Layout() {
                   )}
                   <Icon
                     className={`relative h-4 w-4 shrink-0 transition-colors ${
-                      isActive ? 'text-violet-600' : 'text-gray-400'
+                      isActive ? 'text-gray-900' : 'text-gray-400'
                     }`}
                   />
                   <span
@@ -131,7 +131,7 @@ export default function Layout() {
 
         <div className="border-t border-gray-100 px-3 py-3">
           <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-xs font-bold text-white">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700 text-xs font-bold text-white">
               {email.slice(0, 1).toUpperCase()}
             </div>
             <div className="min-w-0 flex-1">
