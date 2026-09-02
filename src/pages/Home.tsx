@@ -122,9 +122,9 @@ export default function Home() {
       total: total.text,
       to: '/chat',
       icon: MessageSquare,
-      grad: 'from-indigo-500 to-indigo-400',
-      track: 'bg-indigo-50',
-      tint: 'text-indigo-500',
+      grad: 'from-gray-900 to-gray-700',
+      track: 'bg-gray-100',
+      tint: 'text-gray-400',
     },
     {
       label: '图片生成',
@@ -132,9 +132,9 @@ export default function Home() {
       total: total.image,
       to: '/image',
       icon: ImageIcon,
-      grad: 'from-violet-500 to-violet-400',
-      track: 'bg-violet-50',
-      tint: 'text-violet-500',
+      grad: 'from-gray-900 to-gray-700',
+      track: 'bg-gray-100',
+      tint: 'text-gray-400',
     },
     {
       label: '视频生成',
@@ -142,9 +142,9 @@ export default function Home() {
       total: total.video,
       to: '/video',
       icon: Clapperboard,
-      grad: 'from-teal-500 to-teal-400',
-      track: 'bg-teal-50',
-      tint: 'text-teal-500',
+      grad: 'from-gray-800 to-gray-600',
+      track: 'bg-gray-100',
+      tint: 'text-gray-400',
     },
   ]
 
@@ -270,9 +270,9 @@ export default function Home() {
       {/* 快捷入口 */}
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          { to: '/chat', title: '文本对话', desc: '与 AI 自由畅聊', icon: MessageSquare, grad: 'from-indigo-500 to-indigo-600', ring: 'shadow-indigo-500/30' },
-          { to: '/image', title: '图片生成', desc: '一句话生成高质量图片', icon: ImageIcon, grad: 'from-violet-500 to-violet-600', ring: 'shadow-violet-500/30' },
-          { to: '/video', title: '视频生成', desc: '生成动态视频片段', icon: Clapperboard, grad: 'from-teal-500 to-teal-600', ring: 'shadow-teal-500/30' },
+          { to: '/chat', title: '文本对话', desc: '与 AI 自由畅聊', icon: MessageSquare, grad: 'from-gray-900 to-gray-700', ring: 'shadow-black/10' },
+          { to: '/image', title: '图片生成', desc: '一句话生成高质量图片', icon: ImageIcon, grad: 'from-gray-900 to-gray-700', ring: 'shadow-black/10' },
+          { to: '/video', title: '视频生成', desc: '生成动态视频片段', icon: Clapperboard, grad: 'from-gray-800 to-gray-600', ring: 'shadow-black/10' },
         ].map(({ to, title, desc, icon: Icon, grad, ring }, i) => (
           <motion.div
             key={to}

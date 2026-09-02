@@ -286,8 +286,9 @@ export default function Layout() {
 
         {/* 右侧内容区 */}
         <main className="relative flex-1 overflow-y-auto">
-          <Aurora className="opacity-50" />
-          <div className="grid-bg absolute inset-0 opacity-60" />
+          <Aurora className="opacity-80" />
+          <div className="grid-bg absolute inset-0 opacity-70" />
+          <div className="noise opacity-[0.022]" />
           <RouteScopeMain />
         </main>
       </div>

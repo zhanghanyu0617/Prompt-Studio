@@ -115,7 +115,7 @@ export default function VideoGen() {
               <button
                 onClick={polish}
                 disabled={!prompt.trim() || polishing}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-900 transition hover:bg-teal-50 hover:text-teal-600 disabled:opacity-40"
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-900 transition hover:bg-gray-100 disabled:opacity-40"
                 title="润色/优化为英文提示词（扣 5 次文本额度）"
               >
                 <Wand2 className="h-3.5 w-3.5" />
@@ -152,8 +152,8 @@ export default function VideoGen() {
                   onClick={() => setResolution(r.key)}
                   className={`rounded-xl border px-2 py-2 text-sm font-medium transition ${
                     resolution === r.key
-                      ? 'border-teal-300 bg-teal-50 text-teal-700 shadow-sm'
-                      : 'border-gray-200 text-gray-400 hover:border-teal-300 hover:text-teal-600'
+                      ? 'border-gray-300 bg-gray-100 text-gray-900 shadow-sm'
+                      : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
                   }`}
                 >
                   {r.key}
@@ -192,12 +192,12 @@ export default function VideoGen() {
 
           {status === 'loading' && (
             <div className="flex h-72 flex-col items-center justify-center">
-              <Loader2 className="h-12 w-12 animate-spin text-teal-500" />
+              <Loader2 className="h-12 w-12 animate-spin text-gray-500" />
               <p className="mt-4 text-sm text-gray-900">生成中，请稍候…</p>
               <p className="mt-1 text-xs text-gray-400">进度 {progress}%（约 1-2 分钟）</p>
               <div className="mt-4 h-2 w-56 overflow-hidden rounded-full bg-gray-100">
                 <motion.div
-                  className="h-full rounded-full bg-gradient-to-r from-teal-500 to-teal-400"
+                  className="h-full rounded-full bg-gradient-to-r from-gray-900 to-gray-700"
                   animate={{ width: `${progress}%` }}
                   transition={{ duration: 0.4, ease: 'easeOut' }}
                 />
@@ -207,7 +207,7 @@ export default function VideoGen() {
 
           {status !== 'loading' && !resultUrl && (
             <div className="flex h-72 flex-col items-center justify-center px-4 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-teal-600 shadow-lg shadow-teal-500/30">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-gray-900 to-gray-700 shadow-lg shadow-black/20">
                 <Clapperboard className="h-7 w-7 text-white" />
               </div>
               <p className="mt-4 text-sm font-medium text-gray-900">生成的视频将在这里展示</p>
@@ -217,7 +217,7 @@ export default function VideoGen() {
                   <button
                     key={ex}
                     onClick={() => setPrompt(ex)}
-                    className="rounded-full border border-gray-200 bg-white/70 px-3 py-1.5 text-xs text-gray-500 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-600"
+                    className="rounded-full border border-gray-200 bg-white/70 px-3 py-1.5 text-xs text-gray-500 transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900"
                   >
                     {ex}
                   </button>

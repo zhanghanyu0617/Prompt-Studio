@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUp, Sparkles } from 'lucide-react'
+import { ArrowUp, Sparkles, Copy, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { invoke } from '../lib/api'
+import Select from '../components/Select'
 
 interface Msg {
   role: 'user' | 'assistant'
@@ -22,7 +23,27 @@ export default function Chat() {
   const [model, setModel] = useState('agnes-2.0-flash')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [copied, setCopied] = useState<number | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+
+  /** 复制单条助手回复（纯前端交互，不影响会话状态）。 */
+  async function copy(text: string, index: number) {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      // 剪贴板不可用时退回选中文本的方式，保证功能仍可用
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    setCopied(index)
+    window.setTimeout(() => setCopied((c) => (c === index ? null : c)), 1600)
+  }
 
   useEffect(() => {
     loadHistory()
@@ -81,7 +102,7 @@ export default function Chat() {
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-xl shadow-indigo-500/30"
+              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-gray-900 to-gray-700 shadow-xl shadow-black/20"
             >
               <Sparkles className="h-8 w-8 text-white" />
             </motion.div>
@@ -111,7 +132,7 @@ export default function Chat() {
                 <button
                   key={ex}
                   onClick={() => setInput(ex)}
-                  className="rounded-full border border-gray-200 bg-white/70 px-3.5 py-1.5 text-xs text-gray-500 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-600"
+                  className="rounded-full border border-gray-200 bg-white/70 px-3.5 py-1.5 text-xs text-gray-500 transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900"
                 >
                   {ex}
                 </button>
@@ -140,13 +161,34 @@ export default function Chat() {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                className="flex gap-3"
+                className="group/msg flex gap-3"
               >
-                <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-sm shadow-indigo-500/30">
+                <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700">
                   <Sparkles className="h-4 w-4 text-white" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="whitespace-pre-wrap text-base leading-8 text-gray-800">{m.content}</div>
+                  <div className="rounded-2xl rounded-tl-sm border border-gray-200/70 bg-gray-50/70 px-4 py-3">
+                    <div className="whitespace-pre-wrap text-base leading-8 text-gray-800">{m.content}</div>
+                  </div>
+                  <div className="mt-1.5 flex h-5 items-center gap-2 opacity-0 transition-opacity duration-200 group-hover/msg:opacity-100">
+                    <button
+                      onClick={() => copy(m.content, i)}
+                      className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
+                      title="复制内容"
+                    >
+                      {copied === i ? (
+                        <>
+                          <Check className="h-3 w-3" />
+                          已复制
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          复制
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </motion.div>
             ),
@@ -155,13 +197,13 @@ export default function Chat() {
 
         {loading && (
           <div className="flex gap-3">
-            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-sm shadow-indigo-500/30">
+            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700">
               <Sparkles className="h-4 w-4 text-white" />
             </div>
             <div className="flex items-center gap-1.5 py-3">
-              <span className="h-2 w-2 animate-bounce rounded-full bg-indigo-400" />
-              <span className="h-2 w-2 animate-bounce rounded-full bg-indigo-400 [animation-delay:.15s]" />
-              <span className="h-2 w-2 animate-bounce rounded-full bg-indigo-400 [animation-delay:.3s]" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:.15s]" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:.3s]" />
             </div>
           </div>
         )}
@@ -172,19 +214,14 @@ export default function Chat() {
       <div className="pb-3">
         {/* 模型选择 */}
         <div className="mb-2 flex items-center gap-2 px-1">
-          <span className="text-xs text-gray-400">模型</span>
-          <select
+          <span className="shrink-0 text-xs text-gray-400">模型</span>
+          <Select
             value={model}
-            onChange={(e) => setModel(e.target.value)}
+            onChange={setModel}
             disabled={loading}
-            className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-sm font-medium text-gray-700 outline-none transition focus:border-gray-300 disabled:opacity-50"
-          >
-            {MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
+            options={MODELS.map((m) => ({ value: m.id, label: m.label }))}
+            className="max-w-[260px]"
+          />
         </div>
         {error && (
           <p className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
@@ -207,7 +244,7 @@ export default function Chat() {
             <button
               onClick={send}
               disabled={!input.trim() || loading}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-600 text-white shadow-md shadow-indigo-500/30 transition hover:shadow-lg hover:shadow-indigo-500/40 disabled:opacity-30"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700 text-white shadow-md shadow-black/20 transition hover:shadow-lg disabled:opacity-30"
               title="发送"
             >
               <ArrowUp className="h-4 w-4" />

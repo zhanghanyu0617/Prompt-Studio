@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { Download, ExternalLink, ImageOff, Wand2 } from 'lucide-react'
 import { invoke } from '../lib/api'
 import StatefulButton, { type ButtonStatus } from '../components/StatefulButton'
+import Select from '../components/Select'
 import { IMAGE_RATIOS, IMAGE_RESOLUTIONS, IMAGE_STYLES } from '../lib/types'
 
 const MODELS = [
@@ -110,7 +111,7 @@ export default function ImageGen() {
               <button
                 onClick={polish}
                 disabled={!prompt.trim() || polishing}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-900 transition hover:bg-violet-50 hover:text-violet-600 disabled:opacity-40"
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-900 transition hover:bg-gray-100 disabled:opacity-40"
                 title="润色/优化为英文提示词（扣 5 次文本额度）"
               >
                 <Wand2 className="h-3.5 w-3.5" />
@@ -129,14 +130,11 @@ export default function ImageGen() {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-500">模型</label>
-            <select value={model} onChange={(e) => setModel(e.target.value)} className="input">
-              {MODELS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-[11px] text-gray-400">{MODELS.find((m) => m.id === model)?.desc}</p>
+            <Select
+              value={model}
+              onChange={setModel}
+              options={MODELS.map((m) => ({ value: m.id, label: m.name, desc: m.desc }))}
+            />
           </div>
 
           <div>
@@ -148,8 +146,8 @@ export default function ImageGen() {
                   onClick={() => setResolution(r.key)}
                   className={`rounded-xl border px-2 py-2 text-sm font-medium transition ${
                     resolution === r.key
-                      ? 'border-violet-300 bg-violet-50 text-violet-700 shadow-sm'
-                      : 'border-gray-200 text-gray-400 hover:border-violet-300 hover:text-violet-600'
+                      ? 'border-gray-300 bg-gray-100 text-gray-900 shadow-sm'
+                      : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
                   }`}
                 >
                   {r.key}
@@ -167,8 +165,8 @@ export default function ImageGen() {
                   onClick={() => setRatio(r)}
                   className={`rounded-xl border px-2 py-2 text-xs font-medium transition ${
                     ratio === r
-                      ? 'border-violet-300 bg-violet-50 text-violet-700 shadow-sm'
-                      : 'border-gray-200 text-gray-400 hover:border-violet-300 hover:text-violet-600'
+                      ? 'border-gray-300 bg-gray-100 text-gray-900 shadow-sm'
+                      : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
                   }`}
                 >
                   {r}
@@ -179,17 +177,14 @@ export default function ImageGen() {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-500">风格预设</label>
-            <select value={style} onChange={(e) => setStyle(e.target.value)} className="input">
-              {Object.entries(IMAGE_STYLES).map(([group, styles]) => (
-                <optgroup key={group} label={group}>
-                  {styles.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+            <Select
+              value={style}
+              onChange={setStyle}
+              groups={Object.entries(IMAGE_STYLES).map(([group, styles]) => ({
+                label: group,
+                options: styles.map((s) => ({ value: s, label: s })),
+              }))}
+            />
           </div>
 
           <div>
@@ -221,7 +216,7 @@ export default function ImageGen() {
           <h2 className="mb-4 text-base font-semibold tracking-tight text-gray-900">生成结果</h2>
           {results.length === 0 ? (
             <div className="flex h-72 flex-col items-center justify-center px-4 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-violet-600 shadow-lg shadow-violet-500/30">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-gray-900 to-gray-700 shadow-lg shadow-black/20">
                 <ImageOff className="h-7 w-7 text-white" />
               </div>
               <p className="mt-4 text-sm font-medium text-gray-900">生成的图片将在这里展示</p>
@@ -231,7 +226,7 @@ export default function ImageGen() {
                   <button
                     key={ex}
                     onClick={() => setPrompt(ex)}
-                    className="rounded-full border border-gray-200 bg-white/70 px-3 py-1.5 text-xs text-gray-500 transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-600"
+                    className="rounded-full border border-gray-200 bg-white/70 px-3 py-1.5 text-xs text-gray-500 transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900"
                   >
                     {ex}
                   </button>
