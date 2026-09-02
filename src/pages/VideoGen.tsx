@@ -5,6 +5,8 @@ import { invoke, invokeGet } from '../lib/api'
 import StatefulButton, { type ButtonStatus } from '../components/StatefulButton'
 import { VIDEO_RESOLUTIONS } from '../lib/types'
 
+const VIDEO_EXAMPLES = ['海浪轻轻拍打夕阳下的沙滩', '航拍雪山云海，缓慢推进镜头', '城市街道延时摄影，车流光轨']
+
 export default function VideoGen() {
   const [prompt, setPrompt] = useState('')
   const [negative, setNegative] = useState('')
@@ -100,7 +102,7 @@ export default function VideoGen() {
       className="space-y-6"
     >
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">视频生成</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-gray-900">视频生成</h1>
         <p className="mt-1 text-sm text-gray-500">输入提示词，选择分辨率与时长，生成动态视频</p>
       </div>
 
@@ -113,7 +115,7 @@ export default function VideoGen() {
               <button
                 onClick={polish}
                 disabled={!prompt.trim() || polishing}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-900 transition hover:bg-gray-100 disabled:opacity-40"
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-900 transition hover:bg-teal-50 hover:text-teal-600 disabled:opacity-40"
                 title="润色/优化为英文提示词（扣 5 次文本额度）"
               >
                 <Wand2 className="h-3.5 w-3.5" />
@@ -150,8 +152,8 @@ export default function VideoGen() {
                   onClick={() => setResolution(r.key)}
                   className={`rounded-xl border px-2 py-2 text-sm font-medium transition ${
                     resolution === r.key
-                      ? 'border-gray-300 bg-gray-100 text-gray-900 shadow-sm'
-                      : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
+                      ? 'border-teal-300 bg-teal-50 text-teal-700 shadow-sm'
+                      : 'border-gray-200 text-gray-400 hover:border-teal-300 hover:text-teal-600'
                   }`}
                 >
                   {r.key}
@@ -186,16 +188,16 @@ export default function VideoGen() {
 
         {/* 结果区 */}
         <div className="card p-5">
-          <h2 className="mb-4 text-sm font-semibold text-gray-700">生成结果</h2>
+          <h2 className="mb-4 text-base font-semibold tracking-tight text-gray-900">生成结果</h2>
 
           {status === 'loading' && (
             <div className="flex h-72 flex-col items-center justify-center">
-              <Loader2 className="h-12 w-12 animate-spin text-gray-500" />
+              <Loader2 className="h-12 w-12 animate-spin text-teal-500" />
               <p className="mt-4 text-sm text-gray-900">生成中，请稍候…</p>
               <p className="mt-1 text-xs text-gray-400">进度 {progress}%（约 1-2 分钟）</p>
               <div className="mt-4 h-2 w-56 overflow-hidden rounded-full bg-gray-100">
                 <motion.div
-                  className="h-full rounded-full bg-gradient-to-r from-gray-900 to-gray-700"
+                  className="h-full rounded-full bg-gradient-to-r from-teal-500 to-teal-400"
                   animate={{ width: `${progress}%` }}
                   transition={{ duration: 0.4, ease: 'easeOut' }}
                 />
@@ -204,9 +206,23 @@ export default function VideoGen() {
           )}
 
           {status !== 'loading' && !resultUrl && (
-            <div className="flex h-72 flex-col items-center justify-center text-gray-400">
-              <Clapperboard className="h-12 w-12" />
-              <p className="mt-3 text-sm">生成的视频将在这里展示</p>
+            <div className="flex h-72 flex-col items-center justify-center px-4 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-teal-600 shadow-lg shadow-teal-500/30">
+                <Clapperboard className="h-7 w-7 text-white" />
+              </div>
+              <p className="mt-4 text-sm font-medium text-gray-900">生成的视频将在这里展示</p>
+              <p className="mt-1.5 text-xs text-gray-400">试试这些提示词，或直接在左侧输入你的想法</p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {VIDEO_EXAMPLES.map((ex) => (
+                  <button
+                    key={ex}
+                    onClick={() => setPrompt(ex)}
+                    className="rounded-full border border-gray-200 bg-white/70 px-3 py-1.5 text-xs text-gray-500 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-600"
+                  >
+                    {ex}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

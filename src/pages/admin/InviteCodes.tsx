@@ -74,7 +74,7 @@ export default function InviteCodes() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
     >
-      <h1 className="text-2xl font-bold text-gray-900">邀请码管理</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-gray-900">邀请码管理</h1>
       <p className="mt-1 text-sm text-gray-500">生成、停用与删除邀请码</p>
 
       {error && <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>}

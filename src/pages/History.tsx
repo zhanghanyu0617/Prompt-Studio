@@ -72,7 +72,7 @@ export default function History() {
     >
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">历史记录</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-gray-900">历史记录</h1>
           <p className="mt-1 text-sm text-gray-500">图片与视频作品墙 · 生成后 72 小时自动删除</p>
         </div>
         <button onClick={refresh} className="btn-ghost">
@@ -106,9 +106,12 @@ export default function History() {
       {loading ? (
         <div className="flex h-64 items-center justify-center text-gray-400">加载中…</div>
       ) : filtered.length === 0 ? (
-        <div className="card flex h-64 flex-col items-center justify-center text-gray-400">
-          <ImageOff className="h-12 w-12" />
-          <p className="mt-3 text-sm">暂无作品，去生成一张图片或视频吧</p>
+        <div className="card flex h-64 flex-col items-center justify-center text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-gray-100 to-gray-200">
+            <ImageOff className="h-7 w-7 text-gray-400" />
+          </div>
+          <p className="mt-4 text-sm font-medium text-gray-900">暂无作品</p>
+          <p className="mt-1.5 text-xs text-gray-400">去生成一张图片或视频吧，作品将保留 72 小时</p>
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

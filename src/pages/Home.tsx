@@ -116,9 +116,36 @@ export default function Home() {
   const total = PLAN_TOTAL[plan] ?? PLAN_TOTAL.free
 
   const quotaRows = [
-    { label: '文本对话', value: quota?.text_remaining ?? 0, total: total.text, to: '/chat', icon: MessageSquare, grad: 'from-gray-900 to-gray-700' },
-    { label: '图片生成', value: quota?.image_remaining ?? 0, total: total.image, to: '/image', icon: ImageIcon, grad: 'from-gray-900 to-gray-700' },
-    { label: '视频生成', value: quota?.video_remaining ?? 0, total: total.video, to: '/video', icon: Clapperboard, grad: 'from-gray-800 to-gray-600' },
+    {
+      label: '文本对话',
+      value: quota?.text_remaining ?? 0,
+      total: total.text,
+      to: '/chat',
+      icon: MessageSquare,
+      grad: 'from-indigo-500 to-indigo-400',
+      track: 'bg-indigo-50',
+      tint: 'text-indigo-500',
+    },
+    {
+      label: '图片生成',
+      value: quota?.image_remaining ?? 0,
+      total: total.image,
+      to: '/image',
+      icon: ImageIcon,
+      grad: 'from-violet-500 to-violet-400',
+      track: 'bg-violet-50',
+      tint: 'text-violet-500',
+    },
+    {
+      label: '视频生成',
+      value: quota?.video_remaining ?? 0,
+      total: total.video,
+      to: '/video',
+      icon: Clapperboard,
+      grad: 'from-teal-500 to-teal-400',
+      track: 'bg-teal-50',
+      tint: 'text-teal-500',
+    },
   ]
 
   if (loading) {
@@ -135,10 +162,10 @@ export default function Home() {
         className="flex items-start justify-between"
       >
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">
+          <h1 className="text-3xl font-bold tracking-tight text-gray-900">
             你好，{nickname} <span className="inline-block animate-float">👋</span>
           </h1>
-          <p className="mt-1 text-sm text-gray-500">欢迎回到 Prompt Studio</p>
+          <p className="mt-1.5 text-sm text-gray-500">欢迎回到 Prompt Studio</p>
         </div>
         <button onClick={refresh} className="btn-ghost" title="刷新">
           <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
@@ -154,15 +181,15 @@ export default function Home() {
           transition={{ duration: 0.6, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
         >
           <SpotlightCard className="card p-6">
-          <h2 className="text-sm font-semibold text-gray-700">我的额度</h2>
+          <h2 className="text-base font-semibold tracking-tight text-gray-900">我的额度</h2>
           <div className="mt-5 space-y-5">
-            {quotaRows.map(({ label, value, total: t, to, icon: Icon, grad }) => {
+            {quotaRows.map(({ label, value, total: t, to, icon: Icon, grad, track, tint }) => {
               const pct = t > 0 ? Math.min(100, (value / t) * 100) : 0
               return (
                 <Link key={label} to={to} className="block group">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="flex items-center gap-2 text-gray-500">
-                      <Icon className="h-4 w-4" />
+                    <span className="flex items-center gap-2 text-gray-500 transition-colors group-hover:text-gray-900">
+                      <Icon className={`h-4 w-4 ${tint}`} />
                       {label}
                     </span>
                     <span className="font-medium text-gray-800">
@@ -170,7 +197,7 @@ export default function Home() {
                       <span className="text-xs text-gray-400">/ {t}</span>
                     </span>
                   </div>
-                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100">
+                  <div className={`mt-2 h-2 overflow-hidden rounded-full ${track}`}>
                     <motion.div
                       className={`h-full rounded-full bg-gradient-to-r ${grad}`}
                       initial={{ width: 0 }}
@@ -192,7 +219,7 @@ export default function Home() {
           transition={{ duration: 0.6, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
         >
           <SpotlightCard className="card flex flex-col items-center justify-center p-6">
-          <h2 className="self-start text-sm font-semibold text-gray-700">今日视频共享池</h2>
+          <h2 className="self-start text-base font-semibold tracking-tight text-gray-900">今日视频共享池</h2>
           <div className="relative mt-2">
             <Donut used={pool.used} limit={pool.limit} />
             <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -216,7 +243,7 @@ export default function Home() {
           transition={{ duration: 0.6, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
         >
           <SpotlightCard className="card overflow-hidden p-6">
-          <h2 className="text-sm font-semibold text-gray-700">套餐状态</h2>
+          <h2 className="text-base font-semibold tracking-tight text-gray-900">套餐状态</h2>
           <div className="mt-5 flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 shadow-md shadow-amber-500/30">
               <Crown className="h-6 w-6 text-white" />
@@ -243,10 +270,10 @@ export default function Home() {
       {/* 快捷入口 */}
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          { to: '/chat', title: '文本对话', desc: '与 AI 自由畅聊', icon: MessageSquare, grad: 'from-gray-900 to-gray-700' },
-          { to: '/image', title: '图片生成', desc: '一句话生成高质量图片', icon: ImageIcon, grad: 'from-gray-900 to-gray-700' },
-          { to: '/video', title: '视频生成', desc: '生成动态视频片段', icon: Clapperboard, grad: 'from-gray-800 to-gray-600' },
-        ].map(({ to, title, desc, icon: Icon, grad }, i) => (
+          { to: '/chat', title: '文本对话', desc: '与 AI 自由畅聊', icon: MessageSquare, grad: 'from-indigo-500 to-indigo-600', ring: 'shadow-indigo-500/30' },
+          { to: '/image', title: '图片生成', desc: '一句话生成高质量图片', icon: ImageIcon, grad: 'from-violet-500 to-violet-600', ring: 'shadow-violet-500/30' },
+          { to: '/video', title: '视频生成', desc: '生成动态视频片段', icon: Clapperboard, grad: 'from-teal-500 to-teal-600', ring: 'shadow-teal-500/30' },
+        ].map(({ to, title, desc, icon: Icon, grad, ring }, i) => (
           <motion.div
             key={to}
             initial={{ opacity: 0, y: 20 }}
@@ -255,7 +282,7 @@ export default function Home() {
           >
             <SpotlightCard className="card card-hover">
               <Link to={to} className="group flex items-center gap-3 p-5">
-                <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${grad} shadow-md shadow-black/10 transition group-hover:scale-110`}>
+                <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${grad} shadow-md ${ring} transition group-hover:scale-110`}>
                   <Icon className="h-5 w-5 text-white" />
                 </div>
                 <div>

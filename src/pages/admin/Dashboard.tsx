@@ -39,10 +39,10 @@ export default function Dashboard() {
   }
 
   const cards = [
-    { label: '总用户数', value: stats?.totalUsers ?? 0, icon: Users, grad: 'from-gray-900 to-gray-700' },
+    { label: '总用户数', value: stats?.totalUsers ?? 0, icon: Users, grad: 'from-indigo-500 to-indigo-600' },
     { label: '今日注册', value: stats?.todayRegistered ?? 0, icon: UserPlus, grad: 'from-emerald-500 to-teal-500' },
     { label: '总付费金额', value: stats?.totalPaid ?? 0, icon: CircleDollarSign, grad: 'from-amber-500 to-orange-500', money: true },
-    { label: '总订单数', value: stats?.totalOrders ?? 0, icon: ReceiptText, grad: 'from-gray-800 to-gray-600' },
+    { label: '总订单数', value: stats?.totalOrders ?? 0, icon: ReceiptText, grad: 'from-violet-500 to-violet-600' },
   ]
 
   const chartData = stats?.chart ?? []
@@ -55,7 +55,7 @@ export default function Dashboard() {
       className="space-y-6"
     >
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">概览仪表盘</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-gray-900">概览仪表盘</h1>
         <p className="mt-1 text-sm text-gray-500">站点运营数据一览</p>
       </div>
 
@@ -95,7 +95,7 @@ export default function Dashboard() {
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100">
               <TrendingUp className="h-4 w-4 text-gray-900" />
             </div>
-            <h2 className="text-sm font-semibold text-gray-700">近 14 天趋势</h2>
+            <h2 className="text-base font-semibold tracking-tight text-gray-900">近 14 天趋势</h2>
           </div>
           <div className="flex items-center gap-4 text-xs text-gray-500">
             <span className="flex items-center gap-1.5">
@@ -117,7 +117,7 @@ export default function Dashboard() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="card p-5">
-          <h2 className="mb-4 text-sm font-semibold text-gray-700">最近注册</h2>
+          <h2 className="mb-4 text-base font-semibold tracking-tight text-gray-900">最近注册</h2>
           {!stats?.recentUsers?.length ? (
             <p className="text-sm text-gray-400">暂无数据</p>
           ) : (
@@ -136,7 +136,7 @@ export default function Dashboard() {
         </div>
 
         <div className="card p-5">
-          <h2 className="mb-4 text-sm font-semibold text-gray-700">最近支付</h2>
+          <h2 className="mb-4 text-base font-semibold tracking-tight text-gray-900">最近支付</h2>
           {!stats?.recentPayments?.length ? (
             <p className="text-sm text-gray-400">暂无数据</p>
           ) : (

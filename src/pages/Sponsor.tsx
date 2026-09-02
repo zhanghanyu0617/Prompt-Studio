@@ -54,7 +54,7 @@ export default function Sponsor() {
           <ArrowLeft className="h-4 w-4" />
           返回工作台
         </a>
-        <h1 className="mt-3 text-2xl font-bold text-gray-900">请作者喝杯奶茶 🧋</h1>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight text-gray-900">请作者喝杯奶茶 🧋</h1>
         <p className="mt-1 text-sm text-gray-500">想催更体验「音频生成」「PPT 生成」？请作者喝杯奶茶，开发进度直接拉满。</p>
       </div>
 

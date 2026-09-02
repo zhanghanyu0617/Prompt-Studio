@@ -43,7 +43,7 @@ export default function Payments() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
     >
-      <h1 className="text-2xl font-bold text-gray-900">支付记录</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-gray-900">支付记录</h1>
       <p className="mt-1 text-sm text-gray-500">查看所有支付流水</p>
 
       <div className="mt-4 flex gap-2">

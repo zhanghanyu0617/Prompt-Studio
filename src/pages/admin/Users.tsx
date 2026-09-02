@@ -127,7 +127,7 @@ export default function Users() {
       className="space-y-5"
     >
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">用户管理</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-gray-900">用户管理</h1>
         <p className="mt-1 text-sm text-gray-500">查看用户、调整额度与套餐、封禁账号</p>
       </div>
 

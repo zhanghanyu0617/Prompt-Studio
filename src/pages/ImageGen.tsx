@@ -31,6 +31,8 @@ interface Result {
   url: string
 }
 
+const IMAGE_EXAMPLES = ['一只橘猫坐在木桌上，柔和室内光', '赛博朋克风格的未来城市夜景', '极简风格的产品海报，纯色背景']
+
 export default function ImageGen() {
   const [prompt, setPrompt] = useState('')
   const [model, setModel] = useState(MODELS[1].id)
@@ -95,8 +97,8 @@ export default function ImageGen() {
       className="space-y-6"
     >
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">图片生成</h1>
-        <p className="mt-1 text-sm text-gray-500">输入提示词，选择参数，生成高质量图片</p>
+        <h1 className="text-3xl font-bold tracking-tight text-gray-900">图片生成</h1>
+        <p className="mt-1.5 text-sm text-gray-500">输入提示词，选择参数，生成高质量图片</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
@@ -108,7 +110,7 @@ export default function ImageGen() {
               <button
                 onClick={polish}
                 disabled={!prompt.trim() || polishing}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-900 transition hover:bg-gray-100 disabled:opacity-40"
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-900 transition hover:bg-violet-50 hover:text-violet-600 disabled:opacity-40"
                 title="润色/优化为英文提示词（扣 5 次文本额度）"
               >
                 <Wand2 className="h-3.5 w-3.5" />
@@ -146,8 +148,8 @@ export default function ImageGen() {
                   onClick={() => setResolution(r.key)}
                   className={`rounded-xl border px-2 py-2 text-sm font-medium transition ${
                     resolution === r.key
-                      ? 'border-gray-300 bg-gray-100 text-gray-900 shadow-sm'
-                      : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
+                      ? 'border-violet-300 bg-violet-50 text-violet-700 shadow-sm'
+                      : 'border-gray-200 text-gray-400 hover:border-violet-300 hover:text-violet-600'
                   }`}
                 >
                   {r.key}
@@ -165,8 +167,8 @@ export default function ImageGen() {
                   onClick={() => setRatio(r)}
                   className={`rounded-xl border px-2 py-2 text-xs font-medium transition ${
                     ratio === r
-                      ? 'border-gray-300 bg-gray-100 text-gray-900 shadow-sm'
-                      : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
+                      ? 'border-violet-300 bg-violet-50 text-violet-700 shadow-sm'
+                      : 'border-gray-200 text-gray-400 hover:border-violet-300 hover:text-violet-600'
                   }`}
                 >
                   {r}
@@ -216,11 +218,25 @@ export default function ImageGen() {
 
         {/* 结果区 */}
         <div className="card p-5">
-          <h2 className="mb-4 text-sm font-semibold text-gray-700">生成结果</h2>
+          <h2 className="mb-4 text-base font-semibold tracking-tight text-gray-900">生成结果</h2>
           {results.length === 0 ? (
-            <div className="flex h-72 flex-col items-center justify-center text-gray-400">
-              <ImageOff className="h-12 w-12" />
-              <p className="mt-3 text-sm">生成的图片将在这里展示</p>
+            <div className="flex h-72 flex-col items-center justify-center px-4 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-violet-600 shadow-lg shadow-violet-500/30">
+                <ImageOff className="h-7 w-7 text-white" />
+              </div>
+              <p className="mt-4 text-sm font-medium text-gray-900">生成的图片将在这里展示</p>
+              <p className="mt-1.5 text-xs text-gray-400">试试这些提示词，或直接在左侧输入你的想法</p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {IMAGE_EXAMPLES.map((ex) => (
+                  <button
+                    key={ex}
+                    onClick={() => setPrompt(ex)}
+                    className="rounded-full border border-gray-200 bg-white/70 px-3 py-1.5 text-xs text-gray-500 transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-600"
+                  >
+                    {ex}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <div className={`grid gap-4 ${results.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>

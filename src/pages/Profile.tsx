@@ -126,7 +126,7 @@ export default function Profile() {
       className="space-y-6"
     >
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">我的</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-gray-900">我的</h1>
         <p className="mt-1 text-sm text-gray-500">个人信息与套餐管理</p>
       </div>
 
@@ -153,9 +153,9 @@ export default function Profile() {
 
         <div className="mt-5 grid grid-cols-3 gap-4 border-t border-gray-200 pt-5">
           {[
-            { label: '文本剩余', value: quota?.text_remaining ?? 0, grad: 'from-gray-900 to-gray-700' },
-            { label: '图片剩余', value: quota?.image_remaining ?? 0, grad: 'from-gray-900 to-gray-700' },
-            { label: '视频剩余', value: quota?.video_remaining ?? 0, grad: 'from-gray-800 to-gray-600' },
+            { label: '文本剩余', value: quota?.text_remaining ?? 0, grad: 'from-indigo-500 to-indigo-400' },
+            { label: '图片剩余', value: quota?.image_remaining ?? 0, grad: 'from-violet-500 to-violet-400' },
+            { label: '视频剩余', value: quota?.video_remaining ?? 0, grad: 'from-teal-500 to-teal-400' },
           ].map((x) => (
             <div key={x.label} className="text-center">
               <div className={`bg-gradient-to-r ${x.grad} bg-clip-text text-2xl font-bold text-transparent`}>

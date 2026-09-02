@@ -14,6 +14,8 @@ const MODELS = [
   { id: 'agnes-2.5-flash', label: 'Agnes 2.5 Flash · 新' },
 ]
 
+const EXAMPLES = ['帮我写一段产品介绍文案', '用通俗的话解释什么是向量数据库', '给这次周会列一个提纲']
+
 export default function Chat() {
   const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState('')
@@ -79,7 +81,7 @@ export default function Chat() {
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-gray-900 to-gray-700 shadow-xl shadow-black/20"
+              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-xl shadow-indigo-500/30"
             >
               <Sparkles className="h-8 w-8 text-white" />
             </motion.div>
@@ -87,7 +89,7 @@ export default function Chat() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.15 }}
-              className="mt-5 text-xl font-semibold text-gray-900"
+              className="mt-5 text-xl font-semibold tracking-tight text-gray-900"
             >
               有什么可以帮你的？
             </motion.p>
@@ -99,6 +101,22 @@ export default function Chat() {
             >
               输入问题开始对话
             </motion.p>
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.35 }}
+              className="mt-7 flex flex-wrap justify-center gap-2 px-4"
+            >
+              {EXAMPLES.map((ex) => (
+                <button
+                  key={ex}
+                  onClick={() => setInput(ex)}
+                  className="rounded-full border border-gray-200 bg-white/70 px-3.5 py-1.5 text-xs text-gray-500 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-600"
+                >
+                  {ex}
+                </button>
+              ))}
+            </motion.div>
           </div>
         )}
 
@@ -124,7 +142,7 @@ export default function Chat() {
                 transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                 className="flex gap-3"
               >
-                <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700">
+                <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-sm shadow-indigo-500/30">
                   <Sparkles className="h-4 w-4 text-white" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -137,13 +155,13 @@ export default function Chat() {
 
         {loading && (
           <div className="flex gap-3">
-            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700">
+            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-sm shadow-indigo-500/30">
               <Sparkles className="h-4 w-4 text-white" />
             </div>
             <div className="flex items-center gap-1.5 py-3">
-              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400" />
-              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:.15s]" />
-              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:.3s]" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-indigo-400" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-indigo-400 [animation-delay:.15s]" />
+              <span className="h-2 w-2 animate-bounce rounded-full bg-indigo-400 [animation-delay:.3s]" />
             </div>
           </div>
         )}
@@ -189,7 +207,7 @@ export default function Chat() {
             <button
               onClick={send}
               disabled={!input.trim() || loading}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700 text-white shadow-md shadow-black/20 transition hover:shadow-lg disabled:opacity-30"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-600 text-white shadow-md shadow-indigo-500/30 transition hover:shadow-lg hover:shadow-indigo-500/40 disabled:opacity-30"
               title="发送"
             >
               <ArrowUp className="h-4 w-4" />
