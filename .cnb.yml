@@ -24,7 +24,7 @@ main:
         - name: 构建前端
           image: node:20-alpine
           script: |
-            npm install -g pnpm
+            npm install -g pnpm@10
             pnpm install
             pnpm build
         - name: 部署到 Cloudflare Pages
