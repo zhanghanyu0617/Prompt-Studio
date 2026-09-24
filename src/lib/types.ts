@@ -40,6 +40,73 @@ export interface ModelOption {
   is_active: boolean
 }
 
+/** 三种模态，前端各模块严格按此分组，互不串门。 */
+export type Modality = 'text' | 'image' | 'video'
+
+/** 后台 provider（API Key）记录，key 已脱敏。 */
+export interface ProviderRow {
+  id: string
+  type: Modality
+  name: string
+  api_base: string
+  api_key_masked: string
+  has_key: boolean
+  is_active: boolean
+  last_checked_at: string | null
+  last_error: string | null
+  created_at: string
+  model_count: number
+}
+
+/** 后台看到的单个模型（含启用状态）。 */
+export interface CatalogModel {
+  id: string
+  type: Modality
+  model_id: string
+  display_name: string
+  is_enabled: boolean
+  provider_id: string
+  discovered_at: string
+  is_default?: boolean
+}
+
+/** 前端页面读到的模型选项（不含任何敏感信息）。 */
+export interface PublicModel {
+  type: Modality
+  model_id: string
+  display_name: string
+  is_default: boolean
+}
+
+export const MODALITY_LABEL: Record<Modality, string> = {
+  text: '文本',
+  image: '图片',
+  video: '视频',
+}
+
+/**
+ * 后端还没部署 / 还没填 key 时的兜底模型，
+ * 保证前端下拉框不会空掉导致无法操作。
+ */
+export const FALLBACK_MODELS: Record<Modality, { model_id: string; display_name: string }[]> = {
+  text: [
+    { model_id: 'agnes-3.0-flash', display_name: 'Agnes 3.0 Flash' },
+    { model_id: 'agnes-2.5-flash', display_name: 'Agnes 2.5 Flash' },
+    { model_id: 'agnes-2.5-pro', display_name: 'Agnes 2.5 Pro' },
+    { model_id: 'agnes-2.0-flash', display_name: 'Agnes 2.0 Flash' },
+  ],
+  image: [
+    { model_id: 'agnes-image-2.5-flash', display_name: 'Agnes Image 2.5 Flash' },
+    { model_id: 'agnes-image-2.1-flash', display_name: 'Agnes Image 2.1 Flash' },
+    { model_id: 'agnes-image-2.0-flash', display_name: 'Agnes Image 2.0 Flash' },
+  ],
+  video: [
+    { model_id: 'agnes-video-2.5-flash', display_name: 'Agnes Video 2.5 Flash' },
+    { model_id: 'agnes-video-2.5', display_name: 'Agnes Video 2.5' },
+    { model_id: 'agnes-video-v2.0', display_name: 'Agnes Video V2.0' },
+  ],
+}
+
 export const IMAGE_RATIOS = ['1:1', '3:4', '4:3', '16:9', '9:16', '2:3', '3:2', '21:9']
 export const IMAGE_RESOLUTIONS = [
   { key: '1K', cost: 1 },
@@ -48,9 +115,10 @@ export const IMAGE_RESOLUTIONS = [
   { key: '4K', cost: 8 },
 ]
 export const VIDEO_RESOLUTIONS = [
-  { key: '480p', costPerSec: 1 },
-  { key: '720p', costPerSec: 2 },
-  { key: '1080p', costPerSec: 4 },
+  { key: '720P', costPerSec: 1 },
+  { key: '1080P', costPerSec: 2 },
+  { key: '1K', costPerSec: 4 },
+  { key: '2K', costPerSec: 8 },
 ]
 export const IMAGE_STYLES = {
   基础: ['写实', '动漫', '水彩', '油画', '素描'],

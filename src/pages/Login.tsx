@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Sparkles, ArrowLeft, Mail, Lock, LogIn } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { isCurrentUserAdmin } from '../lib/api'
 import Aurora from '../components/Aurora'
 
 const SIDE_IMG = 'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=1200&q=80'
@@ -30,12 +31,17 @@ export default function Login() {
       email: email.trim(),
       password,
     })
-    setLoading(false)
     if (error) {
+      setLoading(false)
       setError(error.message.toLowerCase().includes('invalid') ? '邮箱或密码错误' : error.message)
       return
     }
-    navigate('/app')
+
+    // 按身份分流：管理员直接进后台，普通用户进工作站。
+    // 不这样做的话两边都落在 /app，Layout 再重定向一次，看起来像卡住。
+    const admin = await isCurrentUserAdmin()
+    setLoading(false)
+    navigate(admin ? '/admin' : '/app', { replace: true })
   }
 
   return (

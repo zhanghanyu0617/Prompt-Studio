@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Download, ExternalLink, Clapperboard, Loader2, Wand2 } from 'lucide-react'
 import { invoke, invokeGet } from '../lib/api'
+import { loadModels, toSelectOptions } from '../lib/models'
 import StatefulButton, { type ButtonStatus } from '../components/StatefulButton'
+import Select from '../components/Select'
 import { VIDEO_RESOLUTIONS } from '../lib/types'
 
 const VIDEO_EXAMPLES = ['海浪轻轻拍打夕阳下的沙滩', '航拍雪山云海，缓慢推进镜头', '城市街道延时摄影，车流光轨']
@@ -10,7 +12,9 @@ const VIDEO_EXAMPLES = ['海浪轻轻拍打夕阳下的沙滩', '航拍雪山云
 export default function VideoGen() {
   const [prompt, setPrompt] = useState('')
   const [negative, setNegative] = useState('')
-  const [resolution, setResolution] = useState('480p')
+  const [model, setModel] = useState('')
+  const [modelOptions, setModelOptions] = useState<{ value: string; label: string; desc?: string }[]>([])
+  const [resolution, setResolution] = useState('720P')
   const [duration, setDuration] = useState(5)
   const [status, setStatus] = useState<ButtonStatus>('idle')
   const [progress, setProgress] = useState(0)
@@ -21,6 +25,25 @@ export default function VideoGen() {
 
   const rate = VIDEO_RESOLUTIONS.find((r) => r.key === resolution)?.costPerSec ?? 1
   const cost = rate * duration
+
+  // 模型列表由后台配置，只加载 video 类型
+  useEffect(() => {
+    let alive = true
+    loadModels('video').then((r) => {
+      if (!alive) return
+      setModelOptions(toSelectOptions(r.models))
+      setModel((cur) => cur || r.defaultModel)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // 2.5 Flash 仅支持 720P，切到该模型时自动纠正分辨率，避免上游报错
+  useEffect(() => {
+    if (/video-2\.5-flash/i.test(model) && resolution !== '720P') setResolution('720P')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model])
 
   async function polish() {
     const text = prompt.trim()
@@ -44,10 +67,11 @@ export default function VideoGen() {
     }
   }
 
-  async function poll(videoId: string) {
+  async function poll(videoId: string, modelName: string) {
     try {
       const r = await invokeGet<{ status: string; url?: string; progress?: number; error?: string }>('video-status', {
         video_id: videoId,
+        model_name: modelName,
       })
       setProgress(typeof r.progress === 'number' ? r.progress : 0)
       if (r.status === 'completed' && r.url) {
@@ -61,7 +85,7 @@ export default function VideoGen() {
         setStatus('idle')
         return
       }
-      pollTimer.current = setTimeout(() => poll(videoId), 5000)
+      pollTimer.current = setTimeout(() => poll(videoId, modelName), 5000)
     } catch (e) {
       setError((e as Error).message)
       setStatus('idle')
@@ -81,13 +105,14 @@ export default function VideoGen() {
     setProgress(0)
     setStatus('loading')
     try {
-      const res = await invoke<{ video_id: string }>('video-create', {
+      const res = await invoke<{ video_id: string; model?: string }>('video-create', {
+        model: model || undefined,
         prompt: prompt.trim(),
         negative: negative.trim(),
         resolution,
         duration,
       })
-      await poll(res.video_id)
+      await poll(res.video_id, res.model || model)
     } catch (e) {
       setError((e as Error).message)
       setStatus('idle')
@@ -144,34 +169,56 @@ export default function VideoGen() {
           </div>
 
           <div>
+            <label className="mb-1.5 block text-xs font-medium text-gray-500">模型</label>
+            <Select
+              value={model}
+              onChange={setModel}
+              disabled={status === 'loading'}
+              options={modelOptions}
+              placeholder={modelOptions.length === 0 ? '暂无可用模型' : '请选择'}
+            />
+            {/video-2\.5-flash/i.test(model) && (
+              <p className="mt-1 text-[11px] text-gray-400">该模型仅支持 720P 分辨率，已自动锁定</p>
+            )}
+          </div>
+
+          <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-500">分辨率</label>
-            <div className="grid grid-cols-3 gap-2">
-              {VIDEO_RESOLUTIONS.map((r) => (
-                <button
-                  key={r.key}
-                  onClick={() => setResolution(r.key)}
-                  className={`rounded-xl border px-2 py-2 text-sm font-medium transition ${
-                    resolution === r.key
-                      ? 'border-gray-300 bg-gray-100 text-gray-900 shadow-sm'
-                      : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
-                  }`}
-                >
-                  {r.key}
-                </button>
-              ))}
+            <div className="grid grid-cols-4 gap-2">
+              {VIDEO_RESOLUTIONS.map((r) => {
+                const locked = /video-2\.5-flash/i.test(model) && r.key !== '720P'
+                return (
+                  <button
+                    key={r.key}
+                    onClick={() => !locked && setResolution(r.key)}
+                    disabled={locked}
+                    title={locked ? '该模型仅支持 720P' : undefined}
+                    className={`rounded-xl border px-2 py-2 text-xs font-medium transition ${
+                      resolution === r.key
+                        ? 'border-gray-300 bg-gray-100 text-gray-900 shadow-sm'
+                        : locked
+                          ? 'cursor-not-allowed border-gray-100 text-gray-300'
+                          : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-900'
+                    }`}
+                  >
+                    {r.key}
+                  </button>
+                )
+              })}
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-gray-500">时长（秒）</label>
+            <label className="mb-1.5 block text-xs font-medium text-gray-500">时长（秒 · 4-12）</label>
             <input
               type="number"
-              min={1}
-              max={60}
+              min={4}
+              max={12}
               value={duration}
-              onChange={(e) => setDuration(Math.min(60, Math.max(1, Number(e.target.value) || 1)))}
+              onChange={(e) => setDuration(Math.min(12, Math.max(4, Number(e.target.value) || 5)))}
               className="input"
             />
+            <p className="mt-1 text-[11px] text-gray-400">Agnes 2.5 系列仅支持 4-12 秒</p>
           </div>
 
           {error && (

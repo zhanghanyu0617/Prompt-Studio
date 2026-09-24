@@ -1,15 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Download, ExternalLink, ImageOff, Wand2 } from 'lucide-react'
 import { invoke } from '../lib/api'
+import { loadModels, toSelectOptions } from '../lib/models'
 import StatefulButton, { type ButtonStatus } from '../components/StatefulButton'
 import Select from '../components/Select'
 import { IMAGE_RATIOS, IMAGE_RESOLUTIONS, IMAGE_STYLES } from '../lib/types'
-
-const MODELS = [
-  { id: 'agnes-image-2.0-flash', name: 'Agnes Image 2.0 Flash', desc: '快速、高质量，适合高频生产' },
-  { id: 'agnes-image-2.1-flash', name: 'Agnes Image 2.1 Flash', desc: '更高品质，支持4K高清图，复杂构图' },
-]
 
 const STYLE_MAP: Record<string, string> = {
   写实: 'photorealistic',
@@ -36,7 +32,8 @@ const IMAGE_EXAMPLES = ['一只橘猫坐在木桌上，柔和室内光', '赛博
 
 export default function ImageGen() {
   const [prompt, setPrompt] = useState('')
-  const [model, setModel] = useState(MODELS[1].id)
+  const [model, setModel] = useState('')
+  const [modelOptions, setModelOptions] = useState<{ value: string; label: string; desc?: string }[]>([])
   const [resolution, setResolution] = useState('1K')
   const [ratio, setRatio] = useState('1:1')
   const [style, setStyle] = useState('写实')
@@ -48,6 +45,19 @@ export default function ImageGen() {
 
   const unit = IMAGE_RESOLUTIONS.find((r) => r.key === resolution)?.cost ?? 1
   const cost = unit * count
+
+  // 模型列表由后台配置，只加载 image 类型
+  useEffect(() => {
+    let alive = true
+    loadModels('image').then((r) => {
+      if (!alive) return
+      setModelOptions(toSelectOptions(r.models))
+      setModel((cur) => cur || r.defaultModel)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   async function polish() {
     const text = prompt.trim()
@@ -133,7 +143,8 @@ export default function ImageGen() {
             <Select
               value={model}
               onChange={setModel}
-              options={MODELS.map((m) => ({ value: m.id, label: m.name, desc: m.desc }))}
+              options={modelOptions}
+              placeholder={modelOptions.length === 0 ? '暂无可用模型' : '请选择'}
             />
           </div>
 

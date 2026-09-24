@@ -18,6 +18,7 @@ import {
   Presentation,
   PanelLeftClose,
   PanelLeftOpen,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { isCurrentUserAdmin } from '../lib/api'
@@ -45,6 +46,7 @@ const USER_NAV: NavItem[] = [
 const ADMIN_NAV: NavItem[] = [
   { to: '/admin', label: '概览', icon: LayoutDashboard, end: true },
   { to: '/admin/users', label: '用户管理', icon: Users },
+  { to: '/admin/models', label: '模型与 API', icon: SlidersHorizontal },
   { to: '/admin/invite-codes', label: '邀请码管理', icon: Ticket },
   { to: '/admin/payments', label: '支付记录', icon: ReceiptText },
 ]

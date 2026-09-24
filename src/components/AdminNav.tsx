@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 const TABS = [
   { to: '/admin', label: '概览', end: true },
   { to: '/admin/users', label: '用户管理' },
+  { to: '/admin/models', label: '模型与 API' },
   { to: '/admin/invite-codes', label: '邀请码' },
   { to: '/admin/payments', label: '支付记录' },
 ]

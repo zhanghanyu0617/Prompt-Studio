@@ -1,0 +1,27 @@
+/**
+ * video-status —— 查询视频生成进度
+ *
+ * 重要：Agnes 官方要求必须用 video_id（不要用 task_id）查询，
+ * 并且要带上 model_name，否则排队时间会异常延长。
+ * 前端会从 video-create 的返回值里拿到 model 并回传。
+ */
+import { json, preflight } from '../_shared/cors.ts';
+import { requireUser, HttpError } from '../_shared/auth.ts';
+import { getVideo } from '../_shared/agnes.ts';
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return preflight();
+  try {
+    await requireUser(req);
+    const url = new URL(req.url);
+    const videoId = url.searchParams.get('video_id') ?? url.searchParams.get('id') ?? '';
+    const modelName = url.searchParams.get('model_name') ?? undefined;
+    if (!videoId) throw new HttpError(400, '缺少 video_id');
+
+    const r = await getVideo(videoId, modelName);
+    return json({ ok: true, ...r });
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    return json({ ok: false, error: (e as Error).message }, status);
+  }
+});

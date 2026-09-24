@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowUp, Sparkles, Copy, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { invoke } from '../lib/api'
+import { loadModels, toSelectOptions } from '../lib/models'
 import Select from '../components/Select'
 
 interface Msg {
@@ -10,17 +11,13 @@ interface Msg {
   content: string
 }
 
-const MODELS = [
-  { id: 'agnes-2.0-flash', label: 'Agnes 2.0 Flash' },
-  { id: 'agnes-2.5-flash', label: 'Agnes 2.5 Flash · 新' },
-]
-
 const EXAMPLES = ['帮我写一段产品介绍文案', '用通俗的话解释什么是向量数据库', '给这次周会列一个提纲']
 
 export default function Chat() {
   const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState('')
-  const [model, setModel] = useState('agnes-2.0-flash')
+  const [model, setModel] = useState('')
+  const [modelOptions, setModelOptions] = useState<{ value: string; label: string; desc?: string }[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState<number | null>(null)
@@ -47,6 +44,19 @@ export default function Chat() {
 
   useEffect(() => {
     loadHistory()
+  }, [])
+
+  // 模型列表由后台配置，只加载 text 类型，不会出现图片/视频模型
+  useEffect(() => {
+    let alive = true
+    loadModels('text').then((r) => {
+      if (!alive) return
+      setModelOptions(toSelectOptions(r.models))
+      setModel((cur) => cur || r.defaultModel)
+    })
+    return () => {
+      alive = false
+    }
   }, [])
 
   useEffect(() => {
@@ -218,8 +228,9 @@ export default function Chat() {
           <Select
             value={model}
             onChange={setModel}
-            disabled={loading}
-            options={MODELS.map((m) => ({ value: m.id, label: m.label }))}
+            disabled={loading || modelOptions.length === 0}
+            options={modelOptions}
+            placeholder={modelOptions.length === 0 ? '暂无可用模型' : '请选择'}
             className="max-w-[260px]"
           />
         </div>

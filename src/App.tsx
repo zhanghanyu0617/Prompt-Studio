@@ -14,6 +14,7 @@ import AdminDashboard from './pages/admin/Dashboard'
 import AdminUsers from './pages/admin/Users'
 import AdminInviteCodes from './pages/admin/InviteCodes'
 import AdminPayments from './pages/admin/Payments'
+import AdminModels from './pages/admin/Models'
 
 export default function App() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/sponsor" element={<Sponsor />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/users" element={<AdminUsers />} />
+          <Route path="/admin/models" element={<AdminModels />} />
           <Route path="/admin/invite-codes" element={<AdminInviteCodes />} />
           <Route path="/admin/payments" element={<AdminPayments />} />
         </Route>
