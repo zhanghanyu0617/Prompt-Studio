@@ -9,49 +9,46 @@ import {
   Zap,
   Shield,
   Gift,
-  Wand2,
   Star,
-  ArrowUpRight,
 } from 'lucide-react'
 import Aurora from '../components/Aurora'
 import Reveal from '../components/Reveal'
 import SpotlightCard from '../components/SpotlightCard'
 import MagneticButton from '../components/MagneticButton'
-
-const IMG = {
-  text: 'https://images.unsplash.com/photo-1531482615713-2afd69097998?w=800&q=80',
-  image: 'https://images.unsplash.com/photo-1547891654-e66ed7ebb968?w=800&q=80',
-  video: 'https://images.unsplash.com/photo-1492619375914-88005aa9e8fb?w=800&q=80',
-}
+import { ChatArt, ImageArt, VideoArt } from '../components/CapabilityArt'
 
 const FEATURES = [
   {
     icon: MessageSquare,
     title: '文本对话',
     desc: '与 AI 自由畅聊，获取灵感、答疑解惑、内容创作，随时响应你的每一次提问。',
-    img: IMG.text,
+    art: <ChatArt />,
+    points: ['多轮上下文', '长文写作', '代码与翻译'],
   },
   {
     icon: ImageIcon,
     title: '图片生成',
     desc: '一句话生成高质量图片，多种分辨率、宽高比与风格预设，满足你的创意想象。',
-    img: IMG.image,
+    art: <ImageArt />,
+    points: ['1K / 2K / 4K', '多档宽高比', '提示词自动翻译'],
   },
   {
     icon: Clapperboard,
     title: '视频生成',
     desc: '输入描述自动生成动态视频，支持多档分辨率与时长控制，让创意动起来。',
-    img: IMG.video,
+    art: <VideoArt />,
+    points: ['4–12 秒时长', '720P / 1080P', '文生视频'],
   },
 ]
 
 const PERKS = [
   { icon: Gift, title: '注册即送', desc: '文本 10 次 · 图片 3 张 · 视频 10 秒' },
-  { icon: Zap, title: '极速生成', desc: '基于 Agnes 2.5 对话模型，快速出图出片' },
-  { icon: Shield, title: '安全可靠', desc: '邀请码注册，数据隔离，安心创作' },
+  { icon: Zap, title: '极速生成', desc: '基于 Agnes 2.5 对话模型' },
+  { icon: Shield, title: '安全可靠', desc: '邀请码注册，数据隔离' },
 ]
 
-const TITLE = '用一句话，创造文字、图片与视频'
+/** 两行标题：第二行用渐变强调，避免「视频」二字孤字换行 */
+const TITLE_LINES = ['用一句话，', '创造文字、图片与视频']
 
 const container = {
   hidden: {},
@@ -71,22 +68,22 @@ export default function Landing() {
     <div className="relative min-h-screen overflow-hidden bg-white text-gray-900">
       {/* 顶部导航 */}
       <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/75 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-          <Link to="/" className="group flex items-center gap-2.5">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-6">
+          <Link to="/" className="group flex shrink-0 items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-black transition group-hover:scale-105">
               <Sparkles className="h-4 w-4 text-white" />
             </div>
-            <span className="text-base font-bold tracking-tight">Prompt Studio</span>
+            <span className="whitespace-nowrap text-base font-bold tracking-tight">Prompt Studio</span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Link
               to="/login"
-              className="rounded-xl px-4 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
+              className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 sm:px-4"
             >
               登录
             </Link>
             <MagneticButton>
-              <Link to="/register" className="btn-primary shine px-5 py-2">
+              <Link to="/register" className="btn-primary shine whitespace-nowrap px-4 py-2 sm:px-5">
                 免费注册
                 <ArrowRight className="h-4 w-4" />
               </Link>
@@ -95,12 +92,12 @@ export default function Landing() {
         </div>
       </header>
 
-      {/* Hero 区 */}
+      {/* Hero 区 —— 标题降一级，给预览窗留出空间 */}
       <section className="relative">
         <Aurora />
         <div className="grid-bg absolute inset-0" />
         <div className="noise" />
-        <div className="relative mx-auto max-w-6xl px-6 pb-20 pt-20 text-center sm:pt-28">
+        <div className="relative mx-auto max-w-6xl px-6 pb-16 pt-16 text-center sm:pt-24">
           <motion.div variants={container} initial="hidden" animate="show" className="mx-auto max-w-4xl">
             <motion.div variants={item} className="flex justify-center">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/80 px-4 py-1.5 text-xs font-medium text-gray-600 shadow-sm backdrop-blur">
@@ -113,20 +110,24 @@ export default function Landing() {
               initial="hidden"
               animate="show"
               variants={container}
-              className="mt-8 text-5xl font-extrabold leading-[1.08] tracking-tight text-gray-950 sm:text-7xl"
+              className="mx-auto mt-7 max-w-[17em] text-4xl font-extrabold leading-[1.12] tracking-tight text-gray-950 sm:text-5xl lg:text-6xl"
             >
-              {TITLE.split('').map((ch, i) => (
-                <motion.span key={i} variants={char} className="inline-block">
-                  {ch === ' ' ? '\u00A0' : ch}
-                </motion.span>
+              {TITLE_LINES.map((line, li) => (
+                <span key={li} className="block whitespace-nowrap">
+                  {line.split('').map((ch, i) => (
+                    <motion.span key={i} variants={char} className="inline-block">
+                      {ch}
+                    </motion.span>
+                  ))}
+                </span>
               ))}
             </motion.h1>
 
-            <motion.p variants={item} className="mx-auto mt-7 max-w-xl text-base text-gray-500 sm:text-lg">
+            <motion.p variants={item} className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-gray-500">
               Prompt Studio 将强大的 AI 生成能力装进简洁优雅的界面，输入你的想法，剩下的交给 AI。
             </motion.p>
 
-            <motion.div variants={item} className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <motion.div variants={item} className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <MagneticButton>
                 <Link to="/register" className="btn-primary shine group px-8 py-3.5 text-base">
                   开始使用
@@ -140,54 +141,63 @@ export default function Landing() {
                 已有账号，登录
               </Link>
             </motion.div>
-
-            <motion.div variants={item} className="mt-12 flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
-              {PERKS.map((p) => (
-                <span key={p.title} className="flex items-center gap-2 text-sm text-gray-500">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 shadow-sm ring-1 ring-black/[0.04]">
-                    <p.icon className="h-3.5 w-3.5 text-gray-900" />
-                  </span>
-                  <span className="font-medium text-gray-800">{p.title}</span>
-                  <span className="text-gray-400">{p.desc}</span>
-                </span>
-              ))}
-            </motion.div>
           </motion.div>
 
-          {/* 产品预览窗口 */}
+          {/* 产品预览窗口 —— 上提间距，让首屏能看到窗口主体 */}
           <motion.div
             initial={{ opacity: 0, y: 40, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.9, delay: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="relative mx-auto mt-16 max-w-3xl"
+            transition={{ duration: 0.9, delay: 0.6, ease: [0.22, 1, 0.36, 1] }}
+            className="relative mx-auto mt-14 max-w-4xl"
           >
             <div className="absolute -inset-4 rounded-[32px] bg-gradient-to-b from-black/[0.06] to-transparent blur-2xl" />
-            <div className="card relative overflow-hidden p-2">
-              <div className="flex items-center gap-1.5 px-3 py-2">
-                <span className="h-3 w-3 rounded-full bg-gray-300" />
-                <span className="h-3 w-3 rounded-full bg-gray-300" />
-                <span className="h-3 w-3 rounded-full bg-gray-300" />
+            <div className="card relative overflow-hidden p-3">
+              <div className="flex items-center gap-1.5 px-2 pb-3 pt-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-gray-300" />
+                <span className="h-2.5 w-2.5 rounded-full bg-gray-300" />
+                <span className="h-2.5 w-2.5 rounded-full bg-gray-300" />
                 <div className="ml-3 flex-1 rounded-lg bg-gray-100/80 px-3 py-1.5 text-left text-xs text-gray-400">
                   描述你想创作的画面…
                 </div>
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black">
-                  <Wand2 className="h-4 w-4 text-white" />
-                </div>
               </div>
-              <div className="grid grid-cols-3 gap-2 p-2">
-                {[IMG.text, IMG.image, IMG.video].map((src, i) => (
-                  <div key={i} className="group relative aspect-square overflow-hidden rounded-2xl">
-                    <img
-                      src={src}
-                      alt="作品示例"
-                      className="h-full w-full object-cover transition duration-700 group-hover:scale-110"
-                      loading="lazy"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 transition group-hover:opacity-100" />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {[
+                  { node: <ChatArt />, label: '文本对话' },
+                  { node: <ImageArt />, label: '图片生成' },
+                  { node: <VideoArt />, label: '视频生成' },
+                ].map((c) => (
+                  <div key={c.label} className="overflow-hidden rounded-2xl bg-gray-50/70 ring-1 ring-black/[0.05]">
+                    <div className="h-[184px] overflow-hidden">{c.node}</div>
+                    <div className="border-t border-black/[0.05] bg-white/70 px-3 py-2 text-left text-[11px] font-medium text-gray-500">
+                      {c.label}
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
+          </motion.div>
+
+          {/* 特色标签 —— 改成等宽三列，不再挤成一行 */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.85 }}
+            className="mx-auto mt-12 grid max-w-3xl gap-3 sm:grid-cols-3"
+          >
+            {PERKS.map((p) => (
+              <div
+                key={p.title}
+                className="flex items-start gap-3 rounded-2xl border border-black/[0.06] bg-white/70 px-4 py-3.5 text-left backdrop-blur transition hover:border-black/[0.12] hover:bg-white hover:shadow-sm"
+              >
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 ring-1 ring-black/[0.04]">
+                  <p.icon className="h-3.5 w-3.5 text-gray-900" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-gray-900">{p.title}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-gray-500">{p.desc}</span>
+                </span>
+              </div>
+            ))}
           </motion.div>
         </div>
       </section>
@@ -206,18 +216,10 @@ export default function Landing() {
         </Reveal>
         <div className="mt-14 grid gap-6 md:grid-cols-3">
           {FEATURES.map((f, i) => (
-            <Reveal key={f.title} delay={i * 0.12}>
-              <SpotlightCard className="card card-hover overflow-hidden">
-                <div className="relative aspect-[4/3] overflow-hidden bg-gray-50">
-                  <img
-                    src={f.img}
-                    alt={f.title}
-                    className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                    loading="lazy"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />
-                </div>
-                <div className="p-6">
+            <Reveal key={f.title} delay={i * 0.12} className="h-full">
+              <SpotlightCard className="card card-hover flex h-full flex-col">
+                <div className="h-[196px] shrink-0 overflow-hidden border-b border-black/[0.05]">{f.art}</div>
+                <div className="flex flex-1 flex-col p-6">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-black shadow-sm transition group-hover:scale-110">
                       <f.icon className="h-5 w-5 text-white" />
@@ -225,9 +227,14 @@ export default function Landing() {
                     <h3 className="text-lg font-bold">{f.title}</h3>
                   </div>
                   <p className="mt-3 text-sm leading-relaxed text-gray-500">{f.desc}</p>
-                  <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-gray-900 opacity-0 transition group-hover:opacity-100">
-                    了解更多 <ArrowUpRight className="h-4 w-4" />
-                  </span>
+                  <ul className="mt-4 space-y-2 border-t border-black/[0.05] pt-4">
+                    {f.points.map((pt) => (
+                      <li key={pt} className="flex items-center gap-2 text-xs text-gray-600">
+                        <span className="h-1 w-1 shrink-0 rounded-full bg-gray-900" />
+                        {pt}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </SpotlightCard>
             </Reveal>
