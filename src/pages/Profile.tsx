@@ -351,11 +351,12 @@ export default function Profile() {
             className="card w-full max-w-sm p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
+            {/* 标题居中：X 按钮绝对定位，避免把标题挤偏 */}
+            <div className="relative flex h-8 items-center justify-center">
               <h3 className="text-lg font-bold text-gray-900">选择支付方式</h3>
               <button
                 onClick={() => !paying && setPendingPlan(null)}
-                className="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
+                className="absolute right-0 rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -414,13 +415,13 @@ export default function Profile() {
             className="card w-full max-w-sm p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
+            <div className="relative flex h-8 items-center justify-center">
               <h3 className="text-lg font-bold text-gray-900">
                 {qrInfo.channel === 'wxpay' ? '微信扫码支付' : '支付宝扫码支付'}
               </h3>
               <button
                 onClick={() => setQrInfo(null)}
-                className="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
+                className="absolute right-0 rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
               >
                 <X className="h-5 w-5" />
               </button>
