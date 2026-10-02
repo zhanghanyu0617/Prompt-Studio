@@ -1,0 +1,41 @@
+# ============================================================================
+#  Supabase 反向代理 Worker
+# ============================================================================
+#
+#  作用：把 api.<你的域名> 的请求转发到 Supabase，绕开对 supabase.co 的网络封锁。
+#
+#  部署：cd worker && wrangler deploy
+#  前置：x-cnb 的 pipelinet 会注入 CLOUDFLARE_API_TOKEN 与 CLOUDFLARE_ACCOUNT_ID
+# ============================================================================
+
+name = "supabase-proxy"
+main = "src/index.ts"
+compatibility_date = "2024-11-06"
+
+# 不用 nodejs_compat —— 本 Worker 只用 Web 标准 API（fetch / Headers / URL），
+# 没有 Buffer、process 之类的 Node 依赖，加兼容标记反而增大体积。
+
+[vars]
+# 上游 Supabase 项目地址。改项目时只需改这一处。
+SUPABASE_ORIGIN = "https://afyeslpcmqyzajasxssh.supabase.co"
+
+# 允许的跨域来源，逗号分隔。填 "*" 表示不限制。
+# 建议上线后改成实际域名，例如：
+#   ALLOWED_ORIGINS = "https://prompt-studio-7fc.pages.dev,https://你的域名"
+ALLOWED_ORIGINS = "*"
+
+# ---------------------------------------------------------------------------
+#  自定义域名路由
+# ---------------------------------------------------------------------------
+#
+#  取消下面这段注释，并把 api.example.com 换成你的实际子域名。
+#  前提：该域名已接入 Cloudflare（DNS 由 Cloudflare 托管）。
+#
+#  如果你暂时还没有域名，可以让 Worker 先跑在默认的
+#  https://supabase-proxy.<你的账号>.workers.dev 上 —— 那个地址在国内
+#  通常可以访问，能立刻用来验证反代是否工作。
+# ---------------------------------------------------------------------------
+
+# [[routes]]
+# pattern = "api.example.com"
+# custom_domain = true

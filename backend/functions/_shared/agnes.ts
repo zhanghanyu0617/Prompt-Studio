@@ -1,5 +1,5 @@
 /**
- * agnes.ts —— 上游 Agnes AI 调用封装（改造版）
+ * agnes.ts —— 上游 Agnes AI 调用封装
  *
  * 与旧版的区别：
  *   1. API Key / Base URL 按模态分别读取（文本 / 图片 / 视频各用自己那把 key）

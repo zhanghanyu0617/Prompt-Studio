@@ -14,8 +14,28 @@ export type Modality = 'text' | 'image' | 'video';
 
 export const MODALITIES: Modality[] = ['text', 'image', 'video'];
 
+export const MODALITY_LABEL: Record<Modality, string> = {
+  text: '文本',
+  image: '图片',
+  video: '视频',
+};
+
 export function isModality(v: unknown): v is Modality {
   return v === 'text' || v === 'image' || v === 'video';
+}
+
+/** 断言并返回合法模态，非法值直接抛错。 */
+export function assertModality(v: unknown): Modality {
+  if (!isModality(v)) throw new Error('无效的模态：' + String(v));
+  return v;
+}
+
+/**
+ * 兼容旧调用：`assertModality(modelId, expected)` 形式做归属校验，
+ * 不传 expected 时退化为「断言并返回该模态」。
+ */
+export function modalityMatches(modelId: string, expected: Modality): boolean {
+  return inferModality(modelId) === expected;
 }
 
 /** 强特征前缀，按优先级从高到低匹配。 */
@@ -45,7 +65,7 @@ export function inferModality(modelId: string, hint?: unknown): Modality {
 }
 
 /** 校验某个 model_id 是否属于指定模态，用于保存前的二次校验。 */
-export function assertModality(modelId: string, expected: Modality): boolean {
+export function isModelOfModality(modelId: string, expected: Modality): boolean {
   return inferModality(modelId) === expected;
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Download, ExternalLink, ImageOff, Wand2 } from 'lucide-react'
-import { invoke } from '../lib/api'
+import { invoke, publicStorageUrl } from '../lib/api'
 import { loadModels, toSelectOptions } from '../lib/models'
 import StatefulButton, { type ButtonStatus } from '../components/StatefulButton'
 import Select from '../components/Select'
@@ -255,13 +255,13 @@ export default function ImageGen() {
                   className="group relative overflow-hidden rounded-2xl border border-gray-200"
                 >
                   <img
-                    src={r.url}
+                    src={publicStorageUrl(r.url)}
                     alt={`生成图 ${i + 1}`}
                     className="aspect-square w-full object-cover transition duration-500 group-hover:scale-105"
                   />
                   <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-2 bg-gradient-to-t from-slate-950/90 to-transparent p-3 opacity-0 transition group-hover:opacity-100">
                     <a
-                      href={r.url}
+                      href={publicStorageUrl(r.url)}
                       download
                       className="rounded-lg bg-white/90 p-2 text-gray-900 backdrop-blur transition hover:bg-white"
                       title="下载"
@@ -269,7 +269,7 @@ export default function ImageGen() {
                       <Download className="h-4 w-4" />
                     </a>
                     <a
-                      href={r.url}
+                      href={publicStorageUrl(r.url)}
                       target="_blank"
                       rel="noreferrer"
                       className="rounded-lg bg-white/90 p-2 text-gray-900 backdrop-blur transition hover:bg-white"

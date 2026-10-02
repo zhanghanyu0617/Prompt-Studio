@@ -29,7 +29,7 @@ DEPS = {
     "video-status": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts"],
     "model-options": ["cors.ts", "supabase.ts", "auth.ts"],
     "admin-models": ["cors.ts", "supabase.ts", "auth.ts", "modality.ts"],
-    "admin-providers": ["cors.ts", "supabase.ts", "auth.ts", "modality.ts", "providers.ts", "agnes.ts"],
+    "admin-providers": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "modality.ts", "providers.ts", "agnes.ts"],
 }
 
 VERIFY_JWT = {

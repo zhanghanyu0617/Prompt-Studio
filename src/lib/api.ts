@@ -64,3 +64,21 @@ export async function isCurrentUserAdmin(): Promise<boolean> {
   if (error) return false
   return !!data
 }
+
+/**
+ * 把 Storage 的相对路径拼成可访问的完整地址。
+ *
+ * 后端存进数据库的是相对路径（形如 /storage/v1/object/public/generations/...），
+ * 而不是绝对地址 —— 这样换代理域名时不需要动历史数据。
+ *
+ * 同时兼容三种输入，避免历史数据或上游直链渲染失败：
+ *   1. 已是绝对地址（http/https）→ 原样返回
+ *   2. 相对路径（以 / 开头）    → 拼当前 VITE_SUPABASE_URL
+ *   3. 空值                     → 返回空串，调用方自行判空
+ */
+export function publicStorageUrl(pathOrUrl: string | null | undefined): string {
+  if (!pathOrUrl) return ''
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl
+  const base = String(import.meta.env.VITE_SUPABASE_URL ?? '').replace(/\/+$/, '')
+  return `${base}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`
+}

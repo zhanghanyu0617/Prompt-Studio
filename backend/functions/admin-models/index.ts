@@ -11,7 +11,7 @@
 import { json, preflight } from '../_shared/cors.ts';
 import { sb } from '../_shared/supabase.ts';
 import { HttpError, requireAdmin } from '../_shared/auth.ts';
-import { assertModality, isModality } from '../_shared/modality.ts';
+import { isModelOfModality, isModality } from '../_shared/modality.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return preflight();
@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
       if (!modelId) throw new HttpError(400, '缺少 model_id');
 
       // ★ 类型隔离闸门：文本模型不能设为图片模块的默认模型
-      if (!assertModality(modelId, type)) {
+      if (!isModelOfModality(modelId, type)) {
         throw new HttpError(400, `模型「${modelId}」不属于「${type}」类型，无法设为该模块的默认模型`);
       }
 

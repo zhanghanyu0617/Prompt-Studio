@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Download, ImageOff, Play, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { publicStorageUrl } from '../lib/api'
 import Card3D from '../components/Card3D'
 
 interface Record {
@@ -126,12 +127,12 @@ export default function History() {
               >
                 <Card3D className="group">
                   <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-                    {/* 媒体区 */}
+                    {/* 媒体区。result_url 存的是相对路径，这里拼成完整地址 */}
                     <div className="relative aspect-square overflow-hidden bg-white">
                       {r.type === 'image' ? (
-                        <a href={r.result_url} target="_blank" rel="noreferrer" className="block h-full w-full" title="查看原图">
+                        <a href={publicStorageUrl(r.result_url)} target="_blank" rel="noreferrer" className="block h-full w-full" title="查看原图">
                           <img
-                            src={r.result_url}
+                            src={publicStorageUrl(r.result_url)}
                             alt={r.prompt}
                             className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                             loading="lazy"
@@ -139,9 +140,9 @@ export default function History() {
                         </a>
                       ) : (
                         <>
-                          <video src={r.result_url} className="h-full w-full object-cover" preload="metadata" muted />
+                          <video src={publicStorageUrl(r.result_url)} className="h-full w-full object-cover" preload="metadata" muted />
                           <a
-                            href={r.result_url}
+                            href={publicStorageUrl(r.result_url)}
                             target="_blank"
                             rel="noreferrer"
                             className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition group-hover:opacity-100"
