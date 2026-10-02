@@ -51,17 +51,23 @@ Deno.serve(async (req) => {
       createVideo({ model, prompt, resolution, duration, negative }),
     );
 
-    await sup.from('generation_records').insert({
+    // ⚠️ 列名是 task_id，不是 provider_task_id —— 写错的字段会让整条 insert
+    //    静默失败（Supabase 不抛异常，只返回 error 字段），导致视频不出现在
+    //    「生成记录」里、额度扣减也失去审计线索。这里显式检查并打印。
+    const { error: recErr } = await sup.from('generation_records').insert({
       user_id: user.id,
       type: 'video',
       prompt,
+      negative_prompt: negative || null,
+      params: { model: created.model, resolution, duration },
       result_text: null,
       result_url: null,
       storage_path: null,
       status: 'processing',
       credits_used: cost,
-      provider_task_id: created.id,
+      task_id: created.id,
     });
+    if (recErr) console.error(`写入生成记录失败 user=${user.id} task=${created.id}: ${recErr.message}`);
 
     return json({
       ok: true,

@@ -6,6 +6,7 @@
  * 前端会从 video-create 的返回值里拿到 model 并回传。
  */
 import { json, preflight } from '../_shared/cors.ts';
+import { sb } from '../_shared/supabase.ts';
 import { requireUser, HttpError } from '../_shared/auth.ts';
 import { getVideo } from '../_shared/agnes.ts';
 import { classifyUpstreamError } from '../_shared/upstream-error.ts';
@@ -13,7 +14,7 @@ import { classifyUpstreamError } from '../_shared/upstream-error.ts';
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return preflight();
   try {
-    await requireUser(req);
+    const user = await requireUser(req);
     const url = new URL(req.url);
     const videoId = url.searchParams.get('video_id') ?? url.searchParams.get('id') ?? '';
     const modelName = url.searchParams.get('model_name') ?? undefined;
@@ -21,9 +22,28 @@ Deno.serve(async (req) => {
 
     const r = await getVideo(videoId, modelName);
 
+    // 落库终态：完成后写回 result_url，失败则记录原因。
+    // 只更新仍处于 processing 的记录，且限定本人，避免重复写与越权。
+    if (r.status === 'completed' && r.url) {
+      const { error } = await sb(true)
+        .from('generation_records')
+        .update({ status: 'completed', result_url: r.url, completed_at: new Date().toISOString() })
+        .eq('task_id', videoId)
+        .eq('user_id', user.id)
+        .eq('status', 'processing');
+      if (error) console.error(`更新视频记录失败 task=${videoId}: ${error.message}`);
+    }
+
     // 上游返回的任务级失败原因通常是英文/技术文案，翻译后再给前端。
     if (r.status === 'failed' && r.error) {
       const info = classifyUpstreamError(0, r.error);
+      const { error } = await sb(true)
+        .from('generation_records')
+        .update({ status: 'failed', error_message: info.friendly, completed_at: new Date().toISOString() })
+        .eq('task_id', videoId)
+        .eq('user_id', user.id)
+        .eq('status', 'processing');
+      if (error) console.error(`更新视频失败状态出错 task=${videoId}: ${error.message}`);
       return json({ ok: true, ...r, error: info.friendly, error_kind: info.kind });
     }
 
