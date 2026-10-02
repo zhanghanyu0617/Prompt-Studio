@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Crown, Check, X, Info, Lock } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { invoke } from '../lib/api'
+import { invoke, invokeGet } from '../lib/api'
 import type { UserProfile, UserQuota } from '../lib/types'
 import CountUp from '../components/CountUp'
 
@@ -55,14 +55,38 @@ export default function Profile() {
   const [paying, setPaying] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [fromSponsor, setFromSponsor] = useState(false)
-  const [qrInfo, setQrInfo] = useState<{ qrcode: string; name: string; money: number; orderId: string } | null>(null)
+  const [payChannel, setPayChannel] = useState<'alipay' | 'wxpay'>('alipay')
+  const [qrInfo, setQrInfo] = useState<{ qrcode: string; name: string; money: number; orderId: string; channel: 'alipay' | 'wxpay' } | null>(null)
   const [upgradeBlocked, setUpgradeBlocked] = useState<string | null>(null)
+  const [paidOk, setPaidOk] = useState(false)
 
   useEffect(() => {
     load()
     const params = new URLSearchParams(window.location.search)
     if (params.get('ref') === 'sponsor') setFromSponsor(true)
   }, [])
+
+  // 展示二维码后轮询订单状态：异步回调可能稍有延迟，轮询能让权益尽快刷新。
+  useEffect(() => {
+    if (!qrInfo) return
+    let alive = true
+    const timer = setInterval(async () => {
+      try {
+        const r = await invokeGet<{ paid: boolean }>('payment-status', { orderId: qrInfo.orderId })
+        if (alive && r.paid) {
+          setQrInfo(null)
+          setPaidOk(true)
+          load()
+        }
+      } catch {
+        /* 轮询失败静默忽略 */
+      }
+    }, 4000)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [qrInfo])
 
   async function load() {
     const {
@@ -86,14 +110,17 @@ export default function Profile() {
       const device = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'pc'
       const res = await invoke<{ qrcode: string; payurl: string; money: number; name: string; orderId: string }>(
         'payment-create',
-        { plan, device },
+        { plan, device, pay_type: payChannel },
       )
       if (res.qrcode) {
         if (device === 'mobile') {
-          const scheme = `alipayqr://platformapi/startapp?saId=10000007&qrcode=${encodeURIComponent(res.qrcode)}`
+          const scheme =
+            payChannel === 'wxpay'
+              ? `weixin://dl/business/?t=${encodeURIComponent(res.qrcode)}`
+              : `alipayqr://platformapi/startapp?saId=10000007&qrcode=${encodeURIComponent(res.qrcode)}`
           window.location.href = scheme
         } else {
-          setQrInfo({ qrcode: res.qrcode, name: res.name, money: res.money, orderId: res.orderId })
+          setQrInfo({ qrcode: res.qrcode, name: res.name, money: res.money, orderId: res.orderId, channel: payChannel })
         }
       } else if (res.payurl) {
         window.location.href = res.payurl
@@ -173,12 +200,32 @@ export default function Profile() {
         )}
       </div>
 
-      {/* 订阅提示 */}
+      {/* 订阅提示 + 支付通道选择 */}
       <div className="flex items-start gap-2.5 rounded-2xl border border-gray-200 bg-gray-50/60 px-4 py-3 text-sm text-gray-500">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
         <span>
           订阅后，在<strong className="font-semibold text-gray-700">当前套餐有效期内不可中途变更或升级</strong>；到期后可在本页重新选择套餐。
         </span>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <span className="text-sm font-medium text-gray-600">支付方式</span>
+        <div className="inline-flex rounded-xl border border-gray-200 bg-white p-1">
+          {([
+            { key: 'alipay', label: '支付宝' },
+            { key: 'wxpay', label: '微信支付' },
+          ] as const).map((c) => (
+            <button
+              key={c.key}
+              onClick={() => setPayChannel(c.key)}
+              className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+                payChannel === c.key ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* 套餐选择 */}
@@ -276,6 +323,15 @@ export default function Profile() {
       {error && (
         <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
       )}
+      {paidOk && (
+        <motion.p
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700"
+        >
+          ✓ 支付成功，套餐已开通，额度已发放
+        </motion.p>
+      )}
       <p className="text-center text-[11px] text-gray-400">
         支付由易支付平台处理 · 付款成功后自动开通套餐并发放额度
       </p>
@@ -296,7 +352,9 @@ export default function Profile() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-gray-900">支付宝扫码支付</h3>
+              <h3 className="text-lg font-bold text-gray-900">
+                {qrInfo.channel === 'wxpay' ? '微信扫码支付' : '支付宝扫码支付'}
+              </h3>
               <button
                 onClick={() => setQrInfo(null)}
                 className="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
@@ -315,8 +373,10 @@ export default function Profile() {
               <p className="mt-4 text-sm font-medium text-gray-900">
                 {qrInfo.name} · ¥{qrInfo.money}
               </p>
-              <p className="mt-1 text-xs text-gray-400">请使用支付宝「扫一扫」完成支付</p>
-              <p className="mt-3 text-[11px] text-gray-400">支付成功后自动开通套餐，如未到账请稍候刷新</p>
+              <p className="mt-1 text-xs text-gray-400">
+                请使用{qrInfo.channel === 'wxpay' ? '微信' : '支付宝'}「扫一扫」完成支付
+              </p>
+              <p className="mt-3 text-[11px] text-gray-400">支付成功后自动开通套餐，页面会自动刷新</p>
             </div>
           </motion.div>
         </motion.div>

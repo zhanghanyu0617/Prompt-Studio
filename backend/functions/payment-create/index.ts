@@ -49,20 +49,23 @@ Deno.serve(async (req) => {
     if (error || !order) throw new HttpError(500, '创建订单失败');
 
     await sup.from('payment_transactions').insert({
-      order_id: order.id, user_id: user.id, amount: conf.amount, payment_gateway: 'mx88', status: 'pending',
+      order_id: order.id, user_id: user.id, amount: conf.amount, payment_gateway: 'flwi', status: 'pending',
     });
 
     const pid = await getSecret('PAY_MERCHANT_ID');
     const key = await getSecret('PAY_MERCHANT_KEY');
-    const mapi = (await getSecret('PAY_MAPI_URL')) || 'https://pay.mx88.top/mapi.php';
+    const mapi = (await getSecret('PAY_MAPI_URL')) || 'https://pay.flwi.top/mapi.php';
     const siteUrl = (await getSecret('PUBLIC_SITE_URL')) || '';
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     if (!pid || !key) throw new HttpError(500, '支付配置未就绪');
 
     const clientip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || req.headers.get('x-real-ip') || '127.0.0.1';
 
+    // 支付通道：alipay（支付宝）/ wxpay（微信）。易支付网关通过 type 参数区分。
+    const payType = String(body.pay_type ?? 'alipay') === 'wxpay' ? 'wxpay' : 'alipay';
+
     const params: Record<string, string> = {
-      pid, type: 'alipay', out_trade_no: order.id,
+      pid, type: payType, out_trade_no: order.id,
       notify_url: `${supabaseUrl}/functions/v1/payment-notify`,
       return_url: `${siteUrl}/`,
       name: conf.name, money: conf.amount.toFixed(2),
