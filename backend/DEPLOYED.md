@@ -161,3 +161,71 @@ HTTP 410
    + 400 报错信息反推的，建议上线后用真实 prompt 跑一次确认。
 3. **CNB 未登录** —— `cnb status` 显示未授权。若需要读 CNB 私有仓库里的
    Cloudflare 密钥，需要你先执行 `cnb login`。
+
+---
+
+## 七、第三轮：视频排队重试实测 + 生成记录落库修复
+
+### 7.1 排队重试：从「等 45 秒还是失败」到「排队后成功」
+
+线上压测发现 Agnes 免费档视频 `RPM=1` 的实际恢复窗口比文档写的 60 秒更长。
+
+**修复前**（退避 6→12→24s，3 次重试，总预算 100s）：
+
+```
+第 2 次请求 → HTTP 429
+{"ok":false,"error":"当前使用人数过多，正在为你排队重试，请稍候…（已自动重试 3 次）"}
+耗时 45.4s —— 用户白等 45 秒拿到失败
+```
+
+**修复后**（`maxAttempts:5, baseDelayMs:8000, maxDelayMs:30000, totalBudgetMs:150000`）：
+
+| 请求 | 耗时 | 排队重试 | 结果 |
+|---|---|---|---|
+| 第 1 次 | 27s | 2 次 | ✓ 成功 |
+| 第 2 次 | 87s | 4 次 | ✓ 成功 |
+
+关键：用户全程只看到「当前使用人数过多，正在排队…前方约 N 人，预计还需约 X 秒」，
+不会看到任何 429 英文原文。
+
+### 7.2 修复生成记录静默丢失（严重）
+
+`generation_records` 表里 **video 类型行数为 0**，尽管已成功生成多个视频。
+
+**根因**：`video-create` 的 insert 用了不存在的列 `provider_task_id`。
+Supabase 的 insert 失败时不抛异常、只在返回值里带 `error` 字段，而代码没有检查，
+于是每条记录都被静默丢弃 —— 后果是视频不进历史、额度扣减失去审计线索。
+
+**修复**：
+1. `video-create`：字段改为正确的 `task_id`，显式检查 `error` 并打日志，
+   同时补写 `negative_prompt` / `params`。
+2. `video-status`：原先只查上游、**从不落库**，导致记录永远停在 `processing`。
+   现按 `task_id + user_id + status='processing'` 三条件安全回写
+   `result_url` / `completed_at`（完成）或 `error_message`（失败）。
+   三重条件同时保证「不重复写」与「不越权改他人记录」。
+
+**修复后实测**：
+
+```
+task_id          task_fxOSN2sRkyHfBSMFfqIy2s1OdAkzZLrQ
+type             video
+status           completed
+credits_used     8
+has_url          true
+has_completed_at true
+```
+
+### 7.3 本轮部署版本
+
+| 函数 | 版本 | 状态 |
+|---|---|---|
+| `video-create` | **v18** | ACTIVE |
+| `video-status` | **v14** | ACTIVE |
+
+### 7.4 遗留事项（更新）
+
+1. **`tmp-probe` 仍需手动删除** —— 见第五节。
+2. ~~视频端到端未跑通~~ → **已跑通**：创建 → 轮询至 `completed` →
+   拿到 MP4 → 记录落库，全链路验证通过。
+3. 前端 `prompt-studio-7fc.pages.dev` 已通过 CNB 流水线部署，线上 bundle
+   确认含排队 UI 文案。
