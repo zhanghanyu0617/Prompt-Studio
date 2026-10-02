@@ -78,8 +78,16 @@ export function defaultRetryOptions(
   modality: 'text' | 'image' | 'video',
 ): Required<Pick<RetryOptions, 'maxAttempts' | 'baseDelayMs' | 'maxDelayMs' | 'totalBudgetMs'>> {
   if (modality === 'video') {
-    // RPM=1：窗口长达 60s，退避从 6s 起、逐步拉到 25s，总预算放宽到 100s。
-    return { maxAttempts: 4, baseDelayMs: 6000, maxDelayMs: 25_000, totalBudgetMs: 100_000 };
+    // RPM=1：限流窗口长达 60s。
+    //
+    // 【线上实测（2026-10-02）】连续两次请求的第 2 次必然撞 429；
+    // 退避 6s→12s→24s（3 次重试、共约 45s）**仍然不够**，
+    // 说明免费档的桶不只按 60s 恢复，实际恢复更慢（约 90~120s）。
+    //
+    // 因此把预算放宽到 150s、退避拉到 30s，让「排队后成功」成为
+    // 常态而不是「等 45 秒最后还是失败」。前端同步展示倒计时，
+    // 用户看到的是「正在排队」而非「卡住了」。
+    return { maxAttempts: 5, baseDelayMs: 8000, maxDelayMs: 30_000, totalBudgetMs: 150_000 };
   }
   if (modality === 'image') {
     return { maxAttempts: 3, baseDelayMs: 4000, maxDelayMs: 15_000, totalBudgetMs: 60_000 };
