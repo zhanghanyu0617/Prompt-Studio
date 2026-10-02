@@ -325,13 +325,42 @@ Agnes 免费档限流极紧（官方文档：文本 RPM 10、图片 1K/2K RPM 20
 
 | 函数 | 版本 | 状态 |
 |---|---|---|
-| `admin-providers` | **v8** | ACTIVE |
-| `chat` | **v16** | ACTIVE |
-| `image` | **v16** | ACTIVE |
-| `polish` | **v14** | ACTIVE |
-| `translate` | **v13** | ACTIVE |
-| `video-create` | **v20** | ACTIVE |
-| `video-status` | **v16** | ACTIVE |
+| `admin-providers` | **v9** | ACTIVE |
+| `chat` | **v17** | ACTIVE |
+| `image` | **v17** | ACTIVE |
+| `polish` | **v15** | ACTIVE |
+| `translate` | **v14** | ACTIVE |
+| `video-create` | **v21** | ACTIVE |
+| `video-status` | **v17** | ACTIVE |
 
 前端 `prompt-studio-7fc.pages.dev` 已通过 CNB 流水线重新构建部署，
 线上 bundle 确认含号池界面文案（「号池」「顺位」「立即恢复」「添加 Key 到号池」）。
+
+### 8.8 部署事故复盘：BOOT_ERROR（已修复）
+
+**现象**：号池第一轮部署后，7 个函数全部返回
+`503 {"code":"BOOT_ERROR","message":"Function failed to start"}`，
+而未被改动的函数（`model-options` 200、`admin-stats` / `admin-models` / `cleanup` 401）完全正常。
+
+**根因**：`deploy_edge_function` 的 `files[].content` 参数期望的是**文件内容本身**，
+我误把**文件路径字符串**（如 `"/tmp/dep/chat/index.ts"`）传了进去。
+Supabase 收到路径后无法解析模块，运行时启动即失败。
+
+**定位方法**：做了一次对照实验 —— 对比「我改过的函数」与「我没碰过的函数」，
+前者全 503、后者全正常，从而排除平台故障，锁定为自己的部署问题。
+
+**修复**：用 `mk_deploy.py` 读取真实文件内容后重新部署。
+脚本内置自检：若任一 `content` 以 `/tmp/` 开头即报错退出，防止同样的错误再次发生。
+
+**修复后验证**：7/7 函数全部返回 `401 {"ok":false,"error":"未登录或登录已过期"}`，
+即「函数在线 + 匿名被正确拦截」的健康状态。
+
+### 8.9 号池运行态
+
+| 模态 | 主号（priority 10） | 备用号（priority 20） | 冷却状态 |
+|---|---|---|---|
+| text | `sk-RIsgC****` | `sk-Oqrz4****` | 均无冷却 |
+| image | `sk-RIsgC****` | `sk-Oqrz4****` | 均无冷却 |
+| video | `sk-RIsgC****` | `sk-Oqrz4****` | 均无冷却 |
+
+6 条记录的 `limited_until`、`last_error` 均为 `null`，`is_available` 均为 `true`。
