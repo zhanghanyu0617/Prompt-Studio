@@ -239,3 +239,99 @@ has_completed_at true
    拿到 MP4 → 记录落库，全链路验证通过。
 3. 前端 `prompt-studio-7fc.pages.dev` 已通过 CNB 流水线部署，线上 bundle
    确认含排队 UI 文案。
+
+---
+
+## 八、号池轮换（多 Key 容灾）
+
+### 8.1 背景
+
+Agnes 免费档限流极紧（官方文档：文本 RPM 10、图片 1K/2K RPM 20/10、
+3K/4K RPM 1、**视频 RPM 1**）。单账号跑视频基本是「每分钟只能出 1 个」，
+高峰期直接表现为「上游被挤爆」。
+
+解决方案：**一个模态配多把 Key 组成号池**。注册第二个账号后，
+把新 Key 作为「备用号」加入，主号撞限流时立刻切备用号，
+可用容量翻倍，且不增加用户等待。
+
+### 8.2 两级容错
+
+```
+用户请求
+   │
+   ├─ 第 1 级：poolFetch —— 号池轮换（不等待）
+   │     用「主号」发请求
+   │       ├─ 成功 → 返回
+   │       └─ 429 / 502 / 503 / 504 / 520（可重试类）
+   │             ├─ markKeyLimited() 标记该 Key 冷却 60s
+   │             └─ 立刻改用「备用号」重发   ← 无等待
+   │
+   └─ 第 2 级：withUpstreamRetry —— 指数退避排队
+         仅当号池里**所有** Key 都被限流时触发
+         视频：5 次尝试 / 基数 8s / 上限 30s / 总预算 150s
+```
+
+**设计取舍**：非限流类错误（401 鉴权、402 额度、400 参数、内容审核）
+**不切换 Key** —— 换一把 Key 也是同样的结果，直接抛错更省钱省时。
+
+### 8.3 冷却机制
+
+- `api_providers.limited_until` 记录冷却截止时间，默认 60 秒（对齐官方限流窗口）。
+- **冷却中的 Key 排到队尾，而不是被剔除**：
+  - 排在队尾 → 优先用健康 Key，省掉一次「发出去被拒再切换」的往返；
+  - 不剔除 → 万一全部冷却，仍有 Key 可试，交给第 2 级排队重试，
+    而不是直接报「没配置 API Key」。
+- 冷却到期自动恢复参与轮换，**无需人工干预**。
+- 后台可点「立即恢复」手动清除冷却（`PATCH { reset_limit: true }`）。
+
+### 8.4 当前号池
+
+| 模态 | 主号（priority 10） | 备用号（priority 20） |
+|---|---|---|
+| 文本 | `sk-RIsgC****` | `sk-Oqrz4****` |
+| 图片 | `sk-RIsgC****` | `sk-Oqrz4****` |
+| 视频 | `sk-RIsgC****` | `sk-Oqrz4****` |
+
+> 之前阻止「同一模态多条 is_active」的唯一索引
+> `api_providers_one_active_per_type` 已 **drop** —— 多把同时启用正是号池的前提。
+
+### 8.5 后台管理
+
+`admin-providers` 新增能力：
+
+| 接口 | 说明 |
+|---|---|
+| `POST ?action=add` | 强制新增一条（不覆盖已有），用于加备用号 |
+| `PATCH { priority }` | 调整优先级（越小越优先） |
+| `PATCH { label }` | 改备注名 |
+| `PATCH { reset_limit: true }` | 清除限流冷却，立刻回归号池 |
+
+`GET` 返回新增字段：`label`、`priority`、`pool_index`（实际顺位）、
+`in_use`、`cooling`、`cooldown_sec`、`limited_until`、`last_used_at`、`is_available`。
+
+后台「模型与 API」页面已改为号池面板，支持：查看顺位、上下移、
+启停、编辑换 Key、删除、冷却「立即恢复」、添加 Key。
+
+### 8.6 验证记录
+
+| 验证项 | 结果 |
+|---|---|
+| 错误分类（含 520） | 14/14 通过 |
+| 号池排序（冷却让位、全冷却不丢 Key、三 Key 中间冷却） | 5/5 通过 |
+| 7 个函数 `deno check` | 全部 exit 0 |
+| 两把 Key 实测可用 | chat 200 + `/v1/models` 200 |
+
+### 8.7 本次部署版本
+
+| 函数 | 版本 | 状态 |
+|---|---|---|
+| `admin-providers` | **v8** | ACTIVE |
+| `chat` | **v16** | ACTIVE |
+| `image` | **v16** | ACTIVE |
+| `polish` | **v14** | ACTIVE |
+| `translate` | **v13** | ACTIVE |
+| `video-create` | **v20** | ACTIVE |
+| `video-status` | **v16** | ACTIVE |
+
+前端 `prompt-studio-7fc.pages.dev` 已通过 CNB 流水线重新构建部署，
+线上 bundle 确认含号池界面文案（「号池」「顺位」「立即恢复」「添加 Key 到号池」）。

@@ -71,6 +71,7 @@ interface Row {
   api_key: string | null;
   label: string | null;
   priority: number | null;
+  limited_until: string | null;
 }
 
 function toProvider(r: Row, index: number): ResolvedProvider {
@@ -85,28 +86,42 @@ function toProvider(r: Row, index: number): ResolvedProvider {
   };
 }
 
+/** 该记录是否正处于「限流冷却」中（冷却期内不应再被优先命中）。 */
+function inCooldown(r: Row): boolean {
+  if (!r.limited_until) return false;
+  return new Date(r.limited_until).getTime() > Date.now();
+}
+
 async function loadProviderPool(type: Modality): Promise<ResolvedProvider[]> {
   const sup = sb(true);
 
   // 1) 该模态所有已激活记录，按 priority 升序 → 即号池顺序
   const { data: actives } = await sup
     .from('api_providers')
-    .select('id, name, api_base, api_key, label, priority')
+    .select('id, name, api_base, api_key, label, priority, limited_until')
     .eq('type', type)
     .eq('is_active', true)
     .order('priority', { ascending: true })
     .order('created_at', { ascending: true });
 
-  const pool = ((actives ?? []) as Row[])
-    .filter((r) => String(r.api_key ?? '').trim() !== '')
-    .map((r, i) => toProvider(r, i));
+  const rows = ((actives ?? []) as Row[]).filter((r) => String(r.api_key ?? '').trim() !== '');
+
+  /*
+   * 冷却中的 Key 排到最后而不是直接剔除：
+   *   - 排在队尾：优先用还健康的 Key，少一次「发出去被拒再切换」的往返；
+   *   - 不剔除：万一池里所有 Key 都在冷却，仍然有 Key 可试，
+   *     交给上层的 withUpstreamRetry 去排队重试，而不是直接报「没配置 Key」。
+   */
+  const healthy = rows.filter((r) => !inCooldown(r));
+  const cooling = rows.filter((r) => inCooldown(r));
+  const pool = [...healthy, ...cooling].map((r, i) => toProvider(r, i));
 
   if (pool.length) return pool;
 
   // 2) 没有激活的，取该模态任意一条已填 key 的
   const { data: anyRow } = await sup
     .from('api_providers')
-    .select('id, name, api_base, api_key, label, priority')
+    .select('id, name, api_base, api_key, label, priority, limited_until')
     .eq('type', type)
     .neq('api_key', '')
     .order('created_at', { ascending: true })
