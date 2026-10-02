@@ -19,14 +19,17 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent / "functions"
 SHARED = BASE / "_shared"
 
+# Supabase 项目 ref（Prompt-Studio）。deploy_edge_function 要求必传。
+PROJECT_ID = "afyeslpcmqyzajasxssh"
+
 # 每个函数的 _shared 依赖集合
 DEPS = {
-    "chat": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts"],
-    "image": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts", "storage.ts"],
-    "polish": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts"],
-    "translate": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts"],
-    "video-create": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts", "storage.ts"],
-    "video-status": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts"],
+    "chat": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts", "upstream-error.ts"],
+    "image": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts", "storage.ts", "upstream-error.ts"],
+    "polish": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts", "upstream-error.ts"],
+    "translate": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts", "upstream-error.ts"],
+    "video-create": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts", "storage.ts", "upstream-error.ts"],
+    "video-status": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts", "upstream-error.ts"],
     "model-options": ["cors.ts", "supabase.ts", "auth.ts", "modality.ts"],
     "admin-models": ["cors.ts", "supabase.ts", "auth.ts", "modality.ts"],
     "admin-providers": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "modality.ts", "providers.ts", "agnes.ts"],
@@ -76,6 +79,7 @@ def build(name: str, live_index: str | None = None) -> dict:
         files.append({"name": dep, "content": rewrite(p.read_text(encoding="utf-8"))})
 
     return {
+        "project_id": PROJECT_ID,
         "name": name,
         "entrypoint_path": "index.ts",
         "verify_jwt": VERIFY_JWT.get(name, True),

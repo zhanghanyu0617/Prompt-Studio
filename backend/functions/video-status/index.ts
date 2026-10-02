@@ -8,6 +8,7 @@
 import { json, preflight } from '../_shared/cors.ts';
 import { requireUser, HttpError } from '../_shared/auth.ts';
 import { getVideo } from '../_shared/agnes.ts';
+import { classifyUpstreamError } from '../_shared/upstream-error.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return preflight();
@@ -19,9 +20,26 @@ Deno.serve(async (req) => {
     if (!videoId) throw new HttpError(400, '缺少 video_id');
 
     const r = await getVideo(videoId, modelName);
+
+    // 上游返回的任务级失败原因通常是英文/技术文案，翻译后再给前端。
+    if (r.status === 'failed' && r.error) {
+      const info = classifyUpstreamError(0, r.error);
+      return json({ ok: true, ...r, error: info.friendly, error_kind: info.kind });
+    }
+
     return json({ ok: true, ...r });
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
-    return json({ ok: false, error: (e as Error).message }, status);
+    // 查询阶段的临时故障（限流/过载）不算任务失败，让前端继续轮询而不是直接报错
+    const info = classifyUpstreamError(status, (e as Error).message);
+    return json(
+      {
+        ok: false,
+        error: info.friendly,
+        kind: info.kind,
+        transient: info.retryable,
+      },
+      info.retryable ? 200 : status,
+    );
   }
 });

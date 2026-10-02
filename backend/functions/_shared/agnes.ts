@@ -20,6 +20,7 @@ import {
   type Modality,
 } from './modality.ts';
 import { sb } from './supabase.ts';
+import { UpstreamCallError, withUpstreamRetry, defaultRetryOptions, type RetryOptions } from './upstream-error.ts';
 
 const MOCK = (Deno.env.get('AGNES_MOCK') ?? 'false') === 'true';
 
@@ -227,17 +228,24 @@ export async function chatText(prompt: string, model?: string): Promise<string> 
   const useModel = await resolveModel('text', model);
   const { h, base } = await headers('text');
 
-  const r = await fetch(`${base}/chat/completions`, {
-    method: 'POST',
-    headers: h,
-    body: JSON.stringify({ model: useModel, messages: [{ role: 'user', content: prompt }], stream: false }),
-  });
-  if (!r.ok) {
-    const t = await r.text().catch(() => '');
-    throw new Error(`Agnes chat ${r.status}: ${t.slice(0, 200)}`);
-  }
-  const j = await r.json();
-  return j.choices?.[0]?.message?.content ?? '';
+  // 文本免费档 RPM 10，高峰期同样会撞限流 —— 自动退避重试。
+  const res = await withUpstreamRetry(
+    async () => {
+      const r = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: h,
+        body: JSON.stringify({ model: useModel, messages: [{ role: 'user', content: prompt }], stream: false }),
+      });
+      if (!r.ok) {
+        const t = await r.text().catch(() => '');
+        throw new UpstreamCallError(r.status, t, r.headers);
+      }
+      const j = await r.json();
+      return j.choices?.[0]?.message?.content ?? '';
+    },
+    defaultRetryOptions('text'),
+  );
+  return res.value;
 }
 
 // ---------------------------------------------------------------------------
@@ -258,26 +266,33 @@ export async function generateImage(opts: {
 
   const urls: string[] = [];
   for (let i = 0; i < opts.count; i++) {
-    const r = await fetch(`${base}/images/generations`, {
-      method: 'POST',
-      headers: h,
-      body: JSON.stringify({
-        model: useModel,
-        prompt: opts.prompt,
-        size: opts.resolution, // 1K / 2K / 3K / 4K —— 实测 1K 直接可用
-        ratio: opts.ratio,
-        n: 1,
-      }),
-    });
-    if (!r.ok) {
-      const t = await r.text().catch(() => '');
-      throw new Error(`Agnes image ${r.status}: ${t.slice(0, 200)}`);
-    }
-    const j = await r.json();
-    // 实测返回：{ data: [{ url, b64_json, revised_prompt }], created, task_id }
-    const u = j.data?.[0]?.url ?? j.url;
-    if (!u) throw new Error('Agnes image 返回缺少 url');
-    urls.push(u);
+    // 图片免费档 1K/2K RPM 20/10，3K/4K 仅 RPM 1 —— 同样需要退避重试。
+    const res = await withUpstreamRetry(
+      async () => {
+        const r = await fetch(`${base}/images/generations`, {
+          method: 'POST',
+          headers: h,
+          body: JSON.stringify({
+            model: useModel,
+            prompt: opts.prompt,
+            size: opts.resolution, // 1K / 2K / 3K / 4K —— 实测 1K 直接可用
+            ratio: opts.ratio,
+            n: 1,
+          }),
+        });
+        if (!r.ok) {
+          const t = await r.text().catch(() => '');
+          throw new UpstreamCallError(r.status, t, r.headers);
+        }
+        const j = await r.json();
+        // 实测返回：{ data: [{ url, b64_json, revised_prompt }], created, task_id }
+        const u = j.data?.[0]?.url ?? j.url;
+        if (!u) throw new Error('Agnes image 返回缺少 url');
+        return String(u);
+      },
+      defaultRetryOptions('image'),
+    );
+    urls.push(res.value);
   }
   return urls;
 }
@@ -293,6 +308,13 @@ export async function generateImage(opts: {
 //     - aspect_ratio 可选，默认 "16:9"
 //   旧版 agnes-video-v2.0 才用 width/height/num_frames/frame_rate。
 // ---------------------------------------------------------------------------
+export interface VideoCreateResult {
+  id: string;
+  model: string;
+  /** 排队重试统计（无重试时为 null），供前端解释等待过程 */
+  queue: { retried: number; totalWaitSec: number; lastAhead: number } | null;
+}
+
 export async function createVideo(opts: {
   model?: string;
   prompt: string;
@@ -300,31 +322,31 @@ export async function createVideo(opts: {
   duration: number;
   negative?: string;
   aspectRatio?: string;
-}): Promise<{ id: string; model: string }> {
+}, retryOpts?: RetryOptions): Promise<VideoCreateResult> {
   const useModel = await resolveModel('video', opts.model);
-  if (MOCK) return { id: `mock-video-${Date.now()}`, model: useModel };
+  if (MOCK) return { id: `mock-video-${Date.now()}`, model: useModel, queue: null };
 
   const { h, base } = await headers('video');
   const isLegacy = /video-v2\.0/i.test(useModel);
-  let body: Record<string, unknown>;
 
-  if (isLegacy) {
-    // 旧版：宽高 + 帧数
-    const d = LEGACY_VIDEO_DIMS[opts.resolution] ?? LEGACY_VIDEO_DIMS['480p'];
-    const target = Math.max(1, Math.round(opts.duration * 24));
-    const n = Math.round((target - 1) / 8);
-    body = {
-      model: useModel,
-      prompt: opts.prompt,
-      height: d.height,
-      width: d.width,
-      num_frames: 8 * n + 1,
-      frame_rate: 24,
-      negative_prompt: opts.negative ?? '',
-    };
-  } else {
+  const buildBody = (): Record<string, unknown> => {
+    if (isLegacy) {
+      // 旧版：宽高 + 帧数
+      const d = LEGACY_VIDEO_DIMS[opts.resolution] ?? LEGACY_VIDEO_DIMS['480p'];
+      const target = Math.max(1, Math.round(opts.duration * 24));
+      const n = Math.round((target - 1) / 8);
+      return {
+        model: useModel,
+        prompt: opts.prompt,
+        height: d.height,
+        width: d.width,
+        num_frames: 8 * n + 1,
+        frame_rate: 24,
+        negative_prompt: opts.negative ?? '',
+      };
+    }
     // 2.5 系列：新契约
-    body = {
+    return {
       model: useModel,
       prompt: opts.prompt,
       mode: 'text',
@@ -333,18 +355,40 @@ export async function createVideo(opts: {
       aspect_ratio: opts.aspectRatio || '16:9',
       n: 1,
     };
-  }
+  };
 
-  const r = await fetch(`${base}/videos`, { method: 'POST', headers: h, body: JSON.stringify(body) });
-  if (!r.ok) {
-    const t = await r.text().catch(() => '');
-    throw new Error(`Agnes video ${r.status}: ${t.slice(0, 300)}`);
-  }
-  const j = await r.json();
-  // 官方说明：id / task_id 是任务 ID，video_id 才是查询用的 ID
-  const id = j.video_id ?? j.id ?? j.task_id;
-  if (!id) throw new Error('Agnes video 返回缺少 video_id');
-  return { id: String(id), model: useModel };
+  // 免费档速率限制极紧（视频 RPM=1，实测连续请求第 2 次就 429
+  // rate_limit_exceeded），因此这里包一层自动重试：撞限流时后台静默重发，
+  // 不把错误抛给用户。退避参数按视频模态取（基数 6s 起，覆盖 60s 窗口）。
+  const res = await withUpstreamRetry(async () => {
+    const r = await fetch(`${base}/videos`, {
+      method: 'POST',
+      headers: h,
+      body: JSON.stringify(buildBody()),
+      signal: retryOpts?.signal,
+    });
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      throw new UpstreamCallError(r.status, t, r.headers);
+    }
+    const j = await r.json();
+    // 官方说明：id / task_id 是任务 ID，video_id 才是查询用的 ID
+    const id = j.video_id ?? j.id ?? j.task_id;
+    if (!id) throw new Error('Agnes video 返回缺少 video_id');
+    return String(id);
+  }, { ...defaultRetryOptions('video'), ...retryOpts });
+
+  return {
+    id: res.value,
+    model: useModel,
+    queue: res.retries.length
+      ? {
+          retried: res.retries.length,
+          totalWaitSec: Math.round(res.retries.reduce((s, r) => s + r.waitMs, 0) / 1000),
+          lastAhead: res.retries[res.retries.length - 1]?.queue.ahead ?? 0,
+        }
+      : null,
+  };
 }
 
 export async function getVideo(
