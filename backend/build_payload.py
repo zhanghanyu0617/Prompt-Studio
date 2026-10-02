@@ -27,9 +27,10 @@ DEPS = {
     "translate": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts"],
     "video-create": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts", "storage.ts"],
     "video-status": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts"],
-    "model-options": ["cors.ts", "supabase.ts", "auth.ts"],
+    "model-options": ["cors.ts", "supabase.ts", "auth.ts", "modality.ts"],
     "admin-models": ["cors.ts", "supabase.ts", "auth.ts", "modality.ts"],
     "admin-providers": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "modality.ts", "providers.ts", "agnes.ts"],
+    "payment-create": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "util.ts"],
 }
 
 VERIFY_JWT = {
@@ -42,6 +43,7 @@ VERIFY_JWT = {
     "video-status": True,
     "admin-models": True,
     "admin-providers": True,
+    "payment-create": True,
 }
 
 

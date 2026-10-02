@@ -107,15 +107,82 @@ export function prettyName(modelId: string): string {
   return `Agnes ${pretty}`.trim();
 }
 
+// ============================================================================
+//  免费模型白名单 —— 全站唯一真相源
+//
+//  背景：本项目的 Agnes 账号是**免费档**（余额极低）。实测发现上游 /v1/models
+//  会把付费模型一并列出，但真正调用时才会被拒。例如：
+//      agnes-video-2.5  → 403 insufficient_user_quota
+//                         预扣费失败，用户剩余额度: ￥0.093558，需要预扣: ￥0.600000
+//  也就是说：**「出现在 /v1/models 列表里」≠「能用」**。
+//  如果不过滤，用户在前端选中付费模型后只会拿到 403，体验极差。
+//
+//  因此这里维护一份「实测确认免费可用」的白名单，前后端共同遵守：
+//    - 后端后台保存时，只写白名单内的模型；
+//    - 后端 model-options 返回前再过滤一次；
+//    - 前端 loadModels() 拿到结果后再过滤一次（防线前移，防止后台误开）。
+//
+//  ⚠️ 更新时机：Agnes 放新模型 / 调整免费范围后，需重新实测并同步三处：
+//      backend/functions/_shared/modality.ts  （本文件）
+//      src/lib/types.ts                       （前端兜底列表）
+//      数据库 model_catalog 表                （用后台「保存并识别模型」）
+// ============================================================================
+
+/**
+ * 实测 + 官方价格文档确认免费档可用的模型（每个模态的 model_id 清单）。
+ *
+ * 依据 Agnes 官方定价页（agnes-ai.com/docs/pricing）当前现价均为 $0 的模型：
+ *   - 文本免费：agnes-2.0-flash（永久免费）、agnes-2.5-flash、agnes-3.0-flash
+ *   - 图片免费：agnes-image-2.1-flash、agnes-image-2.5-flash（全分辨率 $0）
+ *   - 视频免费：agnes-video-v2.0（$0/秒）、agnes-video-2.5-flash（限时 $0/秒）
+ *
+ * ⚠️ 注意区分「能返回 200」和「免费」：本项目账号里有一毛钱代金券，
+ *    付费的 pro 系列文本模型也能被代金券垫着返回 200，但那是在烧钱，
+ *    余额耗尽即报 insufficient_user_quota。所以免费判定**只以官方价格为唯一依据**。
+ */
+export const FREE_MODELS: Record<Modality, string[]> = {
+  text: ['agnes-3.0-flash', 'agnes-2.5-flash', 'agnes-2.0-flash'],
+  image: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash'],
+  video: ['agnes-video-2.5-flash', 'agnes-video-v2.0'],
+};
+
+/** 官方定价非 $0 的**付费**模型黑名单，即使上游列出也要挡掉。 */
+export const PAID_MODELS: string[] = [
+  'agnes-2.5-pro', // $0.45/$0.90 per M
+  'agnes-2.5-pro-alpha', // ¥3/¥6 per M
+  'agnes-2.5-pro-beta', // ¥0.7/¥2.1 per M
+  'agnes-video-2.5', // $0.025/秒 起
+];
+
+/** 判断某个 model_id 是否在免费白名单内。 */
+export function isFreeModel(modelId: string, type?: Modality): boolean {
+  const id = String(modelId ?? '').trim();
+  if (!id) return false;
+  if (PAID_MODELS.includes(id)) return false;
+  if (type) return FREE_MODELS[type].includes(id);
+  return MODALITIES.some((m) => FREE_MODELS[m].includes(id));
+}
+
+/** 按模态过滤出全部免费模型（顺序保留白名单定义的顺序）。 */
+export function filterFreeModels<T extends { id?: string; model_id?: string }>(
+  items: T[],
+  type: Modality,
+): T[] {
+  const allow = new Set(FREE_MODELS[type]);
+  return items.filter((it) => allow.has(String(it.model_id ?? it.id ?? '').trim()));
+}
+
 /**
  * 各模态在完全没有配置时的兜底模型，保证前端不会空列表崩溃。
- * ⚠️ 必须与 Agnes 国内站实际提供的模型一致（实测 11 个：文本 6 / 图片 2 / 视频 3）。
+ * ⚠️ 必须与 Agnes 国内站实际提供的**免费**模型一致。
  *    agnes-image-2.0-flash 仅国际站有，国内站无，故不列入。
+ *    agnes-2.5-pro / pro-alpha / pro-beta 是付费模型，勿加回。
+ *    agnes-video-2.5 是付费模型（$0.025/秒），勿加回。
  */
 export const FALLBACK_MODELS: Record<Modality, string[]> = {
-  text: ['agnes-3.0-flash', 'agnes-2.5-pro', 'agnes-2.5-flash', 'agnes-2.0-flash'],
+  text: ['agnes-3.0-flash', 'agnes-2.5-flash', 'agnes-2.0-flash'],
   image: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash'],
-  video: ['agnes-video-2.5-flash', 'agnes-video-2.5', 'agnes-video-v2.0'],
+  video: ['agnes-video-2.5-flash', 'agnes-video-v2.0'],
 };
 
 export const DEFAULT_API_BASE = 'https://api.agnes-ai.cn/v1';

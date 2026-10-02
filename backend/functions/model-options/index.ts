@@ -8,6 +8,7 @@
 import { json, preflight } from '../_shared/cors.ts';
 import { sb } from '../_shared/supabase.ts';
 import { HttpError } from '../_shared/auth.ts';
+import { isFreeModel } from '../_shared/modality.ts';
 
 const TTL = 60_000;
 const cache = new Map<string, { at: number; data: unknown }>();
@@ -34,12 +35,15 @@ Deno.serve(async (req) => {
     const { data, error } = await q;
     if (error) throw new HttpError(500, '读取模型列表失败: ' + error.message);
 
-    const rows = (data ?? []).map((r) => ({
-      type: r.type as 'text' | 'image' | 'video',
-      model_id: r.model_id as string,
-      display_name: (r.display_name as string) || (r.model_id as string),
-      is_default: !!r.is_default,
-    }));
+    // 免费白名单过滤：付费模型（pro 系列、agnes-video-2.5）即使库里 is_enabled=true 也不返回
+    const rows = (data ?? [])
+      .map((r) => ({
+        type: r.type as 'text' | 'image' | 'video',
+        model_id: r.model_id as string,
+        display_name: (r.display_name as string) || (r.model_id as string),
+        is_default: !!r.is_default,
+      }))
+      .filter((r) => isFreeModel(r.model_id, r.type));
 
     const payload = {
       models: rows,

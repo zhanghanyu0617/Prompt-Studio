@@ -17,6 +17,7 @@ import {
   inferModality,
   prettyName,
   isModality,
+  isFreeModel,
   DEFAULT_API_BASE,
   MODALITIES,
   MODALITY_LABEL,
@@ -301,17 +302,27 @@ async function discoverAndStore(
     return { ...m, modality, source: hint ? 'field' : usable ? 'ability' : 'name' };
   });
 
-  // ★ 类型隔离闸门：只保留与目标模态一致的模型
-  const rows = judged.filter((m) => m.modality === type);
+  // ★ 类型隔离闸门 + 免费白名单闸门
+  //   先按模态筛，再用官方定价页的免费白名单挡掉付费模型（如 agnes-2.5-pro 系列、
+  //   agnes-video-2.5），避免把「能返回 200 但实际在烧代金券」的付费模型写进目录。
+  const rows = judged.filter((m) => m.modality === type && isFreeModel(m.id, type));
   const skipped = judged
-    .filter((m) => m.modality !== type)
-    .map((m) => ({ model_id: m.id, modality: m.modality, source: m.source }));
+    .filter((m) => m.modality !== type || !isFreeModel(m.id, m.modality))
+    .map((m) => ({
+      model_id: m.id,
+      modality: m.modality,
+      source: !isFreeModel(m.id, m.modality) ? 'paid' : m.source,
+    }));
 
   if (rows.length === 0) {
     const dist = summarize(judged.map((m) => m.modality));
+    const paidCount = judged.filter((m) => m.modality === type && !isFreeModel(m.id, type)).length;
     throw new Error(
-      `上游共 ${listed.length} 个模型，但没有属于「${MODALITY_LABEL[type]}」的（分布：${dist}）。` +
-        `请确认这把 Key 是否有该能力的权限。`,
+      paidCount > 0
+        ? `上游该模态的 ${paidCount} 个模型均为付费模型（不在免费白名单内），已全部排除。` +
+            `当前免费白名单：${MODALITY_LABEL[type]} 无可用免费模型。`
+        : `上游共 ${listed.length} 个模型，但没有属于「${MODALITY_LABEL[type]}」的（分布：${dist}）。` +
+            `请确认这把 Key 是否有该能力的权限。`,
     );
   }
 

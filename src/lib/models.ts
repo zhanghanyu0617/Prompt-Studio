@@ -14,10 +14,26 @@ const cache = new Map<Modality, { at: number; data: LoadedModels }>()
 const TTL = 60_000
 
 /**
+ * 免费模型白名单（前端防线）。
+ *
+ * 与 backend 的 FREE_MODELS 保持一字不差。后端即使被误操作放开了付费模型，
+ * 前端这里也会再拦一道，保证用户永远选不到会烧钱的模型。
+ * 依据 Agnes 官方定价页现价为 $0 的模型（详见 types.ts 的 FALLBACK_MODELS 注释）。
+ */
+const FREE_MODEL_IDS: Record<Modality, Set<string>> = {
+  text: new Set(FALLBACK_MODELS.text.map((m) => m.model_id)),
+  image: new Set(FALLBACK_MODELS.image.map((m) => m.model_id)),
+  video: new Set(FALLBACK_MODELS.video.map((m) => m.model_id)),
+}
+
+/**
  * 按模态加载前端可选模型。
  *
  * 严格隔离：只请求自己这一类的模型，后端 model-options 也只返回该 type，
  * 因此在图片模块里永远不可能出现文本模型。
+ *
+ * 再叠加免费白名单：付费模型（agnes-2.5-pro 系列、agnes-video-2.5）
+ * 即使后台误开，也会在这里被过滤掉，绝不进入下拉框。
  *
  * 失败时回退到内置列表，保证界面始终可用。
  */
@@ -27,14 +43,21 @@ export async function loadModels(type: Modality, force = false): Promise<LoadedM
     if (hit && Date.now() - hit.at < TTL) return hit.data
   }
 
+  const allowed = FREE_MODEL_IDS[type]
+
   try {
     const r = await invokeGet<{ models: PublicModel[]; default_model: string | null }>('model-options', { type })
-    const models = (r.models ?? []).filter((m) => m.type === type)
+    // ① 模态隔离；② 免费白名单过滤
+    const models = (r.models ?? []).filter((m) => m.type === type && allowed.has(m.model_id))
     if (models.length === 0) throw new Error('后台尚未为该类型配置可用模型')
+
+    let def = r.default_model ?? models.find((m) => m.is_default)?.model_id ?? ''
+    // 默认模型也必须落在免费白名单里，否则退回第一个免费模型
+    if (!allowed.has(def)) def = models[0].model_id
 
     const data: LoadedModels = {
       models,
-      defaultModel: r.default_model ?? models.find((m) => m.is_default)?.model_id ?? models[0].model_id,
+      defaultModel: def,
       source: 'server',
     }
     cache.set(type, { at: Date.now(), data })

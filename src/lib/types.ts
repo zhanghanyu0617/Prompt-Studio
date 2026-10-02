@@ -87,16 +87,17 @@ export const MODALITY_LABEL: Record<Modality, string> = {
 /**
  * 后端还没部署 / 还没填 key 时的兜底模型，保证前端下拉框不会空掉导致无法操作。
  *
- * ⚠️ 这份列表必须与 Agnes 国内站（api.agnes-ai.cn）实际提供的模型一致，
- *    否则会出现「选了模型但调用 400」的假象。
- *    实测国内站共 11 个模型：文本 6 / 图片 2 / 视频 3。
+ * ⚠️ 这份列表必须与 Agnes 国内站（api.agnes-ai.cn）实际提供的**免费**模型一致，
+ *    否则会出现「选了模型但调用 403 insufficient_user_quota」的假象。
+ *    依据官方定价页（agnes-ai.com/docs/pricing）现价 $0 的模型：
+ *      文本 3（2.0-flash / 2.5-flash / 3.0-flash）、图片 2、视频 2。
+ *    pro 系列（2.5-pro / pro-alpha / pro-beta）与 agnes-video-2.5 是付费模型，已剔除。
  *    注意 agnes-image-2.0-flash 只有国际站有，国内站没有，故不列入。
- *    每次 Agnes 更新模型后，这个列表和 backend 的 FALLBACK_MODELS 都要同步。
+ *    每次 Agnes 调整价格或模型后，这个列表和 backend 的 FALLBACK_MODELS 都要同步。
  */
 export const FALLBACK_MODELS: Record<Modality, { model_id: string; display_name: string }[]> = {
   text: [
     { model_id: 'agnes-3.0-flash', display_name: 'Agnes 3.0 Flash' },
-    { model_id: 'agnes-2.5-pro', display_name: 'Agnes 2.5 Pro' },
     { model_id: 'agnes-2.5-flash', display_name: 'Agnes 2.5 Flash' },
     { model_id: 'agnes-2.0-flash', display_name: 'Agnes 2.0 Flash' },
   ],
@@ -106,7 +107,6 @@ export const FALLBACK_MODELS: Record<Modality, { model_id: string; display_name:
   ],
   video: [
     { model_id: 'agnes-video-2.5-flash', display_name: 'Agnes Video 2.5 Flash' },
-    { model_id: 'agnes-video-2.5', display_name: 'Agnes Video 2.5' },
     { model_id: 'agnes-video-v2.0', display_name: 'Agnes Video V2.0' },
   ],
 }
