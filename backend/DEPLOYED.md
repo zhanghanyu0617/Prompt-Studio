@@ -34,6 +34,8 @@ Supabase 项目：`afyeslpcmqyzajasxssh`（Prompt-Studio）
 
 ## 三、Edge Functions
 
+### 第一轮（2026-09-24）
+
 | 函数 | 版本 | verify_jwt | 本次动作 |
 |---|---|---|---|
 | `model-options` | v1 | false | 新建 |
@@ -45,6 +47,40 @@ Supabase 项目：`afyeslpcmqyzajasxssh`（Prompt-Studio）
 | `translate` | **v7** | true | **重新部署** |
 | `video-create` | v11 | true | 重写为新契约 |
 | `video-status` | v9 | true | 重写为新契约 |
+
+### 第二轮（2026-10-02）—— 上游错误翻译 + 排队自动重试
+
+新增 `_shared/upstream-error.ts`（把 429/限流/过载的原始英文错误翻译成
+人话文案，并做指数退避自动重试），六个生成类函数全部重新部署以带上它。
+
+| 函数 | 版本 | verify_jwt | files | 本次动作 |
+|---|---|---|---|---|
+| `video-create` | **v16** | true | 11 | 带 `upstream-error.ts` 重发 |
+| `video-status` | **v13** | true | 10 | 同上 |
+| `chat` | **v14** | true | 10 | 同上 |
+| `polish` | **v12** | true | 10 | 同上 |
+| `translate` | **v11** | true | 10 | 同上 |
+| `image` | **v14** | true | 11 | 同上（另含 `storage.ts`） |
+
+> 说明：`video-create` / `image` 因依赖 `storage.ts`（结果转存）为 11 个文件，
+> 其余四个为 10 个。所有函数均 `verify_jwt: true`。
+
+**构建器修复**：`backend/build_payload.py` 原先不输出 `project_id`，
+导致重新生成的 payload 缺该必填字段。已改为在文件顶部定义
+`PROJECT_ID` 常量并写入返回值，避免每次手工补。
+
+**探活验证**（无 Authorization 头，应被网关拦在 401 —— 证明模块解析成功）：
+
+```
+video-create   HTTP 401 | Missing authorization header
+video-status   HTTP 401 | Missing authorization header
+chat           HTTP 401 | Missing authorization header
+image          HTTP 401 | Missing authorization header
+polish         HTTP 401 | Missing authorization header
+translate      HTTP 401 | Missing authorization header
+```
+
+若任一函数模块缺失，返回的会是 500 + `Module not found`，而非 401。
 
 ---
 
