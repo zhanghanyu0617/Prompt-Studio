@@ -43,7 +43,7 @@ export interface ModelOption {
 /** 三种模态，前端各模块严格按此分组，互不串门。 */
 export type Modality = 'text' | 'image' | 'video'
 
-/** 后台 provider（API Key）记录，key 已脱敏。 */
+/** 后台 provider（API Key）记录，key 已脱敏。同一模态可有多条，构成「号池」。 */
 export interface ProviderRow {
   id: string
   type: Modality
@@ -56,6 +56,22 @@ export interface ProviderRow {
   last_error: string | null
   created_at: string
   model_count: number
+  /** —— 号池相关 —— */
+  /** 显示名，如「主号」「备用号1」 */
+  label: string | null
+  /** 优先级，越小越先用 */
+  priority: number
+  /** 在号池中的顺序（1 开始）；未启用时为 null */
+  pool_index: number | null
+  /** 启用中且不在冷却里 —— 真正会被请求命中的 Key */
+  in_use: boolean
+  /** 是否因限流处于冷却中 */
+  cooling: boolean
+  /** 冷却剩余秒数，未冷却为 0 */
+  cooldown_sec: number
+  limited_until: string | null
+  last_used_at: string | null
+  is_available: boolean | null
 }
 
 /** 后台看到的单个模型（含启用状态）。 */

@@ -11,7 +11,7 @@
  *    国际站 https://apihub.agnes-ai.com/v1 不认这把 Key（实测返回 401）。
  *    两站的 Key 不通用，切换域名需同时换 Key。
  */
-import { resolveProvider } from './providers.ts';
+import { resolveProvider, resolveProviderPool, type ResolvedProvider } from './providers.ts';
 import {
   normalizeVideoSize,
   normalizeVideoSeconds,
@@ -20,7 +20,14 @@ import {
   type Modality,
 } from './modality.ts';
 import { sb } from './supabase.ts';
-import { UpstreamCallError, withUpstreamRetry, defaultRetryOptions, type RetryOptions } from './upstream-error.ts';
+import {
+  UpstreamCallError,
+  withUpstreamRetry,
+  defaultRetryOptions,
+  classifyUpstreamError,
+  markKeyLimited,
+  type RetryOptions,
+} from './upstream-error.ts';
 
 const MOCK = (Deno.env.get('AGNES_MOCK') ?? 'false') === 'true';
 
@@ -50,6 +57,68 @@ async function headers(type: Modality): Promise<{ h: Record<string, string>; bas
     base: p.apiBase,
     h: { Authorization: `Bearer ${p.apiKey}`, 'Content-Type': 'application/json' },
   };
+}
+
+/**
+ * 号池请求 —— 在同一模态的多把 Key 之间轮换。
+ *
+ * 【轮换策略：限流才切】
+ *   第 1 次用「主号」；若返回限流/过载类错误，立刻改用「备用号」重发，
+ *   而不是原地等待。这样多把 Key 直接把可用容量翻倍。
+ *   只有当**号池里所有 Key 都被限流**时，才把错误抛给外层
+ *   withUpstreamRetry 进入指数退避排队。
+ *
+ * 为什么不用"每次随机选一把"：那会让本可成功的第一个 Key 白白消耗额度，
+ * 且两把可能同时被限流。按优先级用 + 限流才切，最省且确定性好。
+ *
+ * @param type     模态
+ * @param path     相对路径，如 '/videos'
+ * @param init     请求初始化（headers/body/method），Authorization 由本函数注入
+ * @param parse    成功时把 Response 解析成 T
+ */
+async function poolFetch<T>(
+  type: Modality,
+  path: string,
+  init: RequestInit,
+  parse: (r: Response) => Promise<T>,
+): Promise<T> {
+  const pool = await resolveProviderPool(type);
+  if (!pool.length) throw new Error(`「${type}」模态还没有配置 API Key，请到后台「模型与 API」中填写`);
+
+  let lastLimited: UpstreamCallError | null = null;
+
+  for (let i = 0; i < pool.length; i++) {
+    const p = pool[i];
+    const r = await fetch(`${p.apiBase}${path}`, withAuth(init, p));
+
+    if (r.ok) return await parse(r);
+
+    const t = await r.text().catch(() => '');
+    const err = new UpstreamCallError(r.status, t, r.headers);
+    const info = classifyUpstreamError(r.status, t);
+
+    // 该 Key 被限流/过载：标记冷却 + 立刻切下一把（不等待）
+    if (info.retryable) {
+      markKeyLimited(p.providerId);
+      console.warn(`号池[${type}]「${p.label}」${info.kind}，切换下一个 Key（${i + 1}/${pool.length}）`);
+      lastLimited = err;
+      continue;
+    }
+
+    // 非限流类错误（参数/鉴权/审核）换 Key 也没用，直接抛出
+    throw err;
+  }
+
+  // 号池全部 Key 都撞限流 —— 抛给外层 withUpstreamRetry 接管退避排队
+  throw lastLimited ?? new Error('号池中没有可用的 Key');
+}
+
+/** 把号池里的 credential 注入 RequestInit。 */
+function withAuth(init: RequestInit, p: ResolvedProvider): RequestInit {
+  const h = new Headers(init.headers ?? {});
+  h.set('Authorization', `Bearer ${p.apiKey}`);
+  if (!h.has('Content-Type')) h.set('Content-Type', 'application/json');
+  return { ...init, headers: h };
 }
 
 /**
@@ -226,23 +295,22 @@ function sleep(ms: number): Promise<void> {
 export async function chatText(prompt: string, model?: string): Promise<string> {
   if (MOCK) return `[MOCK] 这是针对「${prompt.slice(0, 30)}…」的示例回复。`;
   const useModel = await resolveModel('text', model);
-  const { h, base } = await headers('text');
 
-  // 文本免费档 RPM 10，高峰期同样会撞限流 —— 自动退避重试。
+  // 文本免费档 RPM 10，高峰期同样会撞限流 —— 号池轮换 + 退避重试。
   const res = await withUpstreamRetry(
-    async () => {
-      const r = await fetch(`${base}/chat/completions`, {
-        method: 'POST',
-        headers: h,
-        body: JSON.stringify({ model: useModel, messages: [{ role: 'user', content: prompt }], stream: false }),
-      });
-      if (!r.ok) {
-        const t = await r.text().catch(() => '');
-        throw new UpstreamCallError(r.status, t, r.headers);
-      }
-      const j = await r.json();
-      return j.choices?.[0]?.message?.content ?? '';
-    },
+    async () =>
+      poolFetch(
+        'text',
+        '/chat/completions',
+        {
+          method: 'POST',
+          body: JSON.stringify({ model: useModel, messages: [{ role: 'user', content: prompt }], stream: false }),
+        },
+        async (r) => {
+          const j = await r.json();
+          return String(j.choices?.[0]?.message?.content ?? '');
+        },
+      ),
     defaultRetryOptions('text'),
   );
   return res.value;
@@ -262,34 +330,33 @@ export async function generateImage(opts: {
     return Array.from({ length: opts.count }, (_, i) => `https://placehold.co/1024x1024?text=agnes+${opts.resolution}+${i + 1}`);
   }
   const useModel = await resolveModel('image', opts.model);
-  const { h, base } = await headers('image');
 
   const urls: string[] = [];
   for (let i = 0; i < opts.count; i++) {
-    // 图片免费档 1K/2K RPM 20/10，3K/4K 仅 RPM 1 —— 同样需要退避重试。
+    // 图片免费档 1K/2K RPM 20/10，3K/4K 仅 RPM 1 —— 同样走号池 + 退避重试。
     const res = await withUpstreamRetry(
-      async () => {
-        const r = await fetch(`${base}/images/generations`, {
-          method: 'POST',
-          headers: h,
-          body: JSON.stringify({
-            model: useModel,
-            prompt: opts.prompt,
-            size: opts.resolution, // 1K / 2K / 3K / 4K —— 实测 1K 直接可用
-            ratio: opts.ratio,
-            n: 1,
-          }),
-        });
-        if (!r.ok) {
-          const t = await r.text().catch(() => '');
-          throw new UpstreamCallError(r.status, t, r.headers);
-        }
-        const j = await r.json();
-        // 实测返回：{ data: [{ url, b64_json, revised_prompt }], created, task_id }
-        const u = j.data?.[0]?.url ?? j.url;
-        if (!u) throw new Error('Agnes image 返回缺少 url');
-        return String(u);
-      },
+      async () =>
+        poolFetch(
+          'image',
+          '/images/generations',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              model: useModel,
+              prompt: opts.prompt,
+              size: opts.resolution, // 1K / 2K / 3K / 4K —— 实测 1K 直接可用
+              ratio: opts.ratio,
+              n: 1,
+            }),
+          },
+          async (r) => {
+            const j = await r.json();
+            // 实测返回：{ data: [{ url, b64_json, revised_prompt }], created, task_id }
+            const u = j.data?.[0]?.url ?? j.url;
+            if (!u) throw new Error('Agnes image 返回缺少 url');
+            return String(u);
+          },
+        ),
       defaultRetryOptions('image'),
     );
     urls.push(res.value);
@@ -326,7 +393,6 @@ export async function createVideo(opts: {
   const useModel = await resolveModel('video', opts.model);
   if (MOCK) return { id: `mock-video-${Date.now()}`, model: useModel, queue: null };
 
-  const { h, base } = await headers('video');
   const isLegacy = /video-v2\.0/i.test(useModel);
 
   const buildBody = (): Record<string, unknown> => {
@@ -357,26 +423,26 @@ export async function createVideo(opts: {
     };
   };
 
-  // 免费档速率限制极紧（视频 RPM=1，实测连续请求第 2 次就 429
-  // rate_limit_exceeded），因此这里包一层自动重试：撞限流时后台静默重发，
-  // 不把错误抛给用户。退避参数按视频模态取（基数 6s 起，覆盖 60s 窗口）。
-  const res = await withUpstreamRetry(async () => {
-    const r = await fetch(`${base}/videos`, {
-      method: 'POST',
-      headers: h,
-      body: JSON.stringify(buildBody()),
-      signal: retryOpts?.signal,
-    });
-    if (!r.ok) {
-      const t = await r.text().catch(() => '');
-      throw new UpstreamCallError(r.status, t, r.headers);
-    }
-    const j = await r.json();
-    // 官方说明：id / task_id 是任务 ID，video_id 才是查询用的 ID
-    const id = j.video_id ?? j.id ?? j.task_id;
-    if (!id) throw new Error('Agnes video 返回缺少 video_id');
-    return String(id);
-  }, { ...defaultRetryOptions('video'), ...retryOpts });
+  // 【两级容错】
+  //   第 1 级 poolFetch：号池轮换 —— 主号撞限流立刻切备用号，不等待。
+  //   第 2 级 withUpstreamRetry：号池里所有 Key 都被限流时，
+  //          才进入指数退避排队（视频 RPM=1，基数 6s 起，覆盖 60s 窗口）。
+  const res = await withUpstreamRetry(
+    async () =>
+      poolFetch(
+        'video',
+        '/videos',
+        { method: 'POST', body: JSON.stringify(buildBody()), signal: retryOpts?.signal },
+        async (r) => {
+          const j = await r.json();
+          // 官方说明：id / task_id 是任务 ID，video_id 才是查询用的 ID
+          const id = j.video_id ?? j.id ?? j.task_id;
+          if (!id) throw new Error('Agnes video 返回缺少 video_id');
+          return String(id);
+        },
+      ),
+    { ...defaultRetryOptions('video'), ...retryOpts },
+  );
 
   return {
     id: res.value,
@@ -397,15 +463,11 @@ export async function getVideo(
 ): Promise<{ status: string; url?: string; error?: string; progress?: number }> {
   if (MOCK) return { status: 'completed', url: 'https://placehold.co/832x448?text=mock+video' };
 
-  const { h, base } = await headers('video');
   const useModel = await resolveModel('video', model);
-  const pollBase = base.replace(/\/v1\/?$/, '');
   // 官方推荐：video_id + model_name 一起传，三种模式都适用
-  const qs = new URLSearchParams({ video_id: id, model_name: useModel });
+  const qs = new URLSearchParams({ video_id: id, model_name: useModel }).toString();
 
-  const r = await fetch(`${pollBase}/agnesapi?${qs}`, { headers: h });
-  if (!r.ok) throw new Error(`Agnes video status ${r.status}`);
-  const j = await r.json();
+  const j = await poolFetch('video', `/agnesapi?${qs}`, { method: 'GET' }, async (r) => r.json());
 
   // 注意：internal_status / internal_progress 是内部字段，要以 status / progress 为准
   const progress =

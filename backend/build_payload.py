@@ -32,7 +32,7 @@ DEPS = {
     "video-status": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "quota.ts", "modality.ts", "providers.ts", "agnes.ts", "upstream-error.ts"],
     "model-options": ["cors.ts", "supabase.ts", "auth.ts", "modality.ts"],
     "admin-models": ["cors.ts", "supabase.ts", "auth.ts", "modality.ts"],
-    "admin-providers": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "modality.ts", "providers.ts", "agnes.ts"],
+    "admin-providers": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "modality.ts", "providers.ts", "upstream-error.ts", "agnes.ts"],
     "payment-create": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "util.ts"],
     "payment-notify": ["cors.ts", "supabase.ts", "secrets.ts", "util.ts"],
     "payment-status": ["cors.ts", "supabase.ts", "auth.ts"],

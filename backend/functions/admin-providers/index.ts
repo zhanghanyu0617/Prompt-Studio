@@ -1,11 +1,18 @@
 /**
- * admin-providers —— 后台管理各模态（文本 / 图片 / 视频）的 API Key
+ * admin-providers —— 后台管理各模态（文本 / 图片 / 视频）的 API Key 号池
  *
- *   GET    /admin-providers              列出全部 provider（key 脱敏）
+ *   GET    /admin-providers              列出全部 provider（key 脱敏，含号池状态）
  *   POST   /admin-providers              新增或更新某模态的 key，并自动拉取模型列表
- *   PATCH  /admin-providers              切换某模态的激活状态 / 改名 / 改 base
+ *        ?action=add                     强制新增一条（不覆盖已有），用于加备用号
+ *   PATCH  /admin-providers              改激活状态 / 改名 / 改 base / 调优先级 / 解冷却
  *   DELETE /admin-providers?id=<uuid>    删除一条 provider
  *   POST   /admin-providers?action=sync  重新拉取某模态的模型列表
+ *
+ * 【号池】同一模态可配多把 Key，按 priority 升序轮换（越小越先用）。
+ *   运行期 agnes.ts 的 poolFetch 会用「主号」发请求，撞限流立刻切下一把，
+ *   不等待；全部撞限流才进入指数退避排队。
+ *   因此这里**不再**强制「同一模态只能有一条 is_active=true」——
+ *   多把同时启用正是号池的前提。
  *
  * 关键点：类型严格隔离。POST 保存 key 后会把上游 /v1/models 返回的模型
  * 按实际模态写入 model_catalog，因此文本模型绝不会出现在图片列表里。
@@ -33,9 +40,23 @@ interface ProviderRow {
   api_base: string;
   api_key: string;
   is_active: boolean;
+  is_available?: boolean | null;
+  limited_until?: string | null;
+  last_used_at?: string | null;
+  label?: string | null;
+  priority?: number | null;
   last_checked_at: string | null;
   last_error: string | null;
   created_at: string;
+}
+
+const PROVIDER_COLS =
+  'id, type, name, api_base, api_key, is_active, is_available, limited_until, last_used_at, label, priority, last_checked_at, last_error, created_at';
+
+/** 号池里是否正处于「限流冷却」中。 */
+function isCooling(r: ProviderRow): boolean {
+  if (!r.limited_until) return false;
+  return new Date(r.limited_until).getTime() > Date.now();
 }
 
 Deno.serve(async (req) => {
@@ -60,26 +81,54 @@ Deno.serve(async (req) => {
         if (!apiKey) throw new HttpError(400, '请填写 API Key');
         const apiBase = String(body.api_base || DEFAULT_API_BASE).trim().replace(/\/+$/, '');
         const name = String(body.name || 'Agnes AI').trim() || 'Agnes AI';
+        // 是否强制新增一条（号池里加备用号）。默认：带 id 改这条，不带 id 且该模态已有则改第一条。
+        const forceAdd = url.searchParams.get('action') === 'add' || body.mode === 'add';
 
-        // 新增还是更新：带 id 则更新指定那条，否则更新该模态已有的第一条
         let targetId: string | null = typeof body.id === 'string' && body.id ? body.id : null;
-        if (!targetId) {
+        if (!targetId && !forceAdd) {
           const { data: existing } = await sup
             .from('api_providers')
             .select('id')
             .eq('type', type)
+            .order('priority', { ascending: true })
             .order('created_at', { ascending: true })
             .limit(1)
             .maybeSingle();
           targetId = existing?.id ?? null;
         }
 
-        const payload = { type, name, api_base: apiBase, api_key: apiKey, last_error: null };
+        const payload: Record<string, unknown> = { type, name, api_base: apiBase, api_key: apiKey, last_error: null };
+        // 号池字段：label（显示名）、priority（越小越优先）
+        if (typeof body.label === 'string' && body.label.trim()) payload.label = body.label.trim();
+        if (typeof body.priority === 'number' && Number.isFinite(body.priority)) payload.priority = body.priority;
+
         if (targetId) {
           const { error } = await sup.from('api_providers').update(payload).eq('id', targetId);
           if (error) throw new HttpError(500, '保存失败: ' + error.message);
         } else {
-          const { data, error } = await sup.from('api_providers').insert({ ...payload, is_active: true }).select('id').single();
+          // 新增：priority 未指定则排在队尾（现有最大 +10）
+          if (payload.priority === undefined) {
+            const { data: maxRow } = await sup
+              .from('api_providers')
+              .select('priority')
+              .eq('type', type)
+              .order('priority', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            payload.priority = (Number(maxRow?.priority ?? 0) || 0) + 10;
+          }
+          if (!payload.label) {
+            const { count } = await sup
+              .from('api_providers')
+              .select('id', { count: 'exact', head: true })
+              .eq('type', type);
+            payload.label = (count ?? 0) === 0 ? '主号' : `备用号${count}`;
+          }
+          const { data, error } = await sup
+            .from('api_providers')
+            .insert({ ...payload, is_active: true, is_available: true })
+            .select('id')
+            .single();
           if (error) throw new HttpError(500, '保存失败: ' + error.message);
           targetId = data.id;
         }
@@ -131,11 +180,18 @@ Deno.serve(async (req) => {
         if (typeof body.name === 'string' && body.name.trim()) patch.name = body.name.trim();
         if (typeof body.api_base === 'string' && body.api_base.trim()) patch.api_base = body.api_base.trim().replace(/\/+$/, '');
         if (typeof body.api_key === 'string' && body.api_key.trim()) patch.api_key = body.api_key.trim();
+        // 号池字段
+        if (typeof body.label === 'string' && body.label.trim()) patch.label = body.label.trim();
+        if (typeof body.priority === 'number' && Number.isFinite(body.priority)) patch.priority = body.priority;
+        // 手动解除限流冷却，让这把 Key 立刻重新进入号池
+        if (body.reset_limit === true) {
+          patch.limited_until = null;
+          patch.is_available = true;
+          patch.last_error = null;
+        }
 
-        if (patch.is_active === true) {
-          if (!current.api_key && !patch.api_key) throw new HttpError(400, '该模态还没有填写 API Key，无法启用');
-          // 同一模态只能有一条激活
-          await sup.from('api_providers').update({ is_active: false }).eq('type', current.type).neq('id', id);
+        if (patch.is_active === true && !current.api_key && !patch.api_key) {
+          throw new HttpError(400, '该 Key 还没有内容，无法启用');
         }
         if (Object.keys(patch).length === 0) throw new HttpError(400, '没有需要更新的字段');
 
@@ -170,9 +226,13 @@ Deno.serve(async (req) => {
 async function listProviders(sup: ReturnType<typeof sb>) {
   const { data, error } = await sup
     .from('api_providers')
-    .select('id, type, name, api_base, api_key, is_active, last_checked_at, last_error, created_at')
-    .order('type', { ascending: true });
+    .select(PROVIDER_COLS)
+    .order('type', { ascending: true })
+    .order('priority', { ascending: true })
+    .order('created_at', { ascending: true });
   if (error) throw new HttpError(500, '读取失败: ' + error.message);
+
+  const rows = (data ?? []) as unknown as ProviderRow[];
 
   // 计算每个 provider 下已发现的模型数量
   const counts = new Map<string, number>();
@@ -181,20 +241,51 @@ async function listProviders(sup: ReturnType<typeof sb>) {
     counts.set(m.provider_id, (counts.get(m.provider_id) ?? 0) + 1);
   }
 
-  return (data ?? []).map((r: ProviderRow) => ({
-    id: r.id,
-    type: r.type,
-    name: r.name,
-    api_base: r.api_base,
-    // 脱敏：只保留前 6 位与后 4 位
-    api_key_masked: maskKey(r.api_key),
-    has_key: !!r.api_key,
-    is_active: r.is_active,
-    last_checked_at: r.last_checked_at,
-    last_error: r.last_error,
-    created_at: r.created_at,
-    model_count: counts.get(r.id) ?? 0,
-  }));
+  // 把「启用中的」按模态分组，算出该模态里每把 Key 在号池中的实际顺序
+  const orderInPool = new Map<string, number>();
+  const poolGroups = new Map<string, ProviderRow[]>();
+  for (const r of rows) {
+    if (!r.is_active || !String(r.api_key ?? '').trim()) continue;
+    const arr = poolGroups.get(r.type) ?? [];
+    arr.push(r);
+    poolGroups.set(r.type, arr);
+  }
+  for (const arr of poolGroups.values()) {
+    arr.forEach((r, i) => orderInPool.set(r.id, i + 1));
+  }
+
+  return rows.map((r) => {
+    const cooling = isCooling(r);
+    const enabled = !!r.is_active && !!String(r.api_key ?? '').trim();
+    return {
+      id: r.id,
+      type: r.type,
+      name: r.name,
+      api_base: r.api_base,
+      // 脱敏：只保留前 6 位与后 4 位
+      api_key_masked: maskKey(r.api_key),
+      has_key: !!r.api_key,
+      is_active: r.is_active,
+      // —— 号池 ——
+      label: r.label || null,
+      priority: r.priority ?? 100,
+      pool_index: orderInPool.get(r.id) ?? null,
+      /** active 且不在冷却中 —— 真正能被请求命中的 Key */
+      in_use: enabled && !cooling,
+      cooling,
+      /** 冷却剩余秒数（未冷却则为 0） */
+      cooldown_sec: cooling
+        ? Math.max(0, Math.round((new Date(r.limited_until!).getTime() - Date.now()) / 1000))
+        : 0,
+      limited_until: r.limited_until ?? null,
+      last_used_at: r.last_used_at ?? null,
+      is_available: r.is_available ?? null,
+      last_checked_at: r.last_checked_at,
+      last_error: r.last_error,
+      created_at: r.created_at,
+      model_count: counts.get(r.id) ?? 0,
+    };
+  });
 }
 
 function maskKey(k: string): string {
@@ -216,6 +307,7 @@ async function syncModels(sup: ReturnType<typeof sb>, url: URL) {
     .eq('type', type)
     .neq('api_key', '')
     .order('is_active', { ascending: false })
+    .order('priority', { ascending: true })
     .limit(1)
     .maybeSingle();
   if (error) throw new HttpError(500, '读取 provider 失败: ' + error.message);

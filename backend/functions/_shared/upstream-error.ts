@@ -442,3 +442,46 @@ function buildFriendlyError(info: UpstreamErrorInfo, attempts: number, budgetExh
   err.detail = info.detail;
   return err;
 }
+
+// ---------------------------------------------------------------------------
+// 号池：Key 级限流标记
+// ---------------------------------------------------------------------------
+
+/**
+ * 标记某个 Key 进入限流冷却期。
+ *
+ * 【为什么需要】
+ * 号池轮换时，我们希望短时间内不要反复命中同一个已被限流的 Key。
+ * 但**不能永久禁用** —— 免费档的限流窗口只有 60 秒，过了就恢复。
+ *
+ * 因此写一个 `limited_until` 时间戳（写库失败不影响主流程，只记日志）。
+ * 注意：这里刻意不去更新 is_available，避免限流窗口过后还要人工恢复。
+ *
+ * @param providerId api_providers.id
+ * @param cooldownSec 冷却秒数，默认 60（对齐官方免费档限流窗口）
+ */
+export async function markKeyLimited(providerId?: string, cooldownSec = 60): Promise<void> {
+  if (!providerId) return;
+  try {
+    const { sb } = await import('./supabase.ts');
+    const until = new Date(Date.now() + cooldownSec * 1000).toISOString();
+    const { error } = await sb(true)
+      .from('api_providers')
+      .update({ limited_until: until, last_error: '限流中（自动切换）' })
+      .eq('id', providerId);
+    if (error) console.warn(`标记 Key 限流失败: ${error.message}`);
+  } catch (e) {
+    // 标记失败不能影响生成主流程
+    console.warn('标记 Key 限流异常:', (e as Error).message);
+  }
+}
+
+/**
+ * 过滤掉仍在冷却期内的 Key。
+ * 若全部都在冷却，则返回原列表（宁可重试也不要无 Key 可用）。
+ */
+export function filterCoolingKeys<T extends { limitedUntil?: string | null }>(pool: T[]): T[] {
+  const now = Date.now();
+  const usable = pool.filter((p) => !p.limitedUntil || new Date(p.limitedUntil).getTime() <= now);
+  return usable.length ? usable : pool;
+}

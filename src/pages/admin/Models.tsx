@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   KeyRound,
@@ -14,6 +14,13 @@ import {
   Image as ImageIcon,
   Clapperboard,
   ShieldCheck,
+  Plus,
+  Trash2,
+  TimerReset,
+  ArrowUp,
+  ArrowDown,
+  Layers,
+  X,
 } from 'lucide-react'
 import { invokeGet, invokeHttp } from '../../lib/api'
 import { clearModelCache } from '../../lib/models'
@@ -28,7 +35,7 @@ const TABS: { type: Modality; icon: typeof Type; hint: string }[] = [
 /** 常用接入点。国内站与国际站的 Key 不通用，切换时记得同步换 Key。 */
 const BASE_PRESETS = [
   { value: 'https://api.agnes-ai.cn/v1', label: '国内站 api.agnes-ai.cn（当前使用）' },
-  { value: 'https://apihub.agnes-ai.com/v1', label: '国际站 apihub.agnes-ai.com' },
+  { value: 'https://api.agnes-ai.com/v1', label: '国际站 api.agnes-ai.com' },
 ]
 
 /** 被跳过的模型，用于在界面上说明「为什么某个模型没出现」。 */
@@ -38,37 +45,59 @@ interface SkippedModel {
   source: string
 }
 
+/** 号池面板里「正在编辑/新增」的那把 Key。 */
+interface KeyDraft {
+  /** 为空表示新增，否则是在改这一条 */
+  id: string
+  label: string
+  apiKey: string
+  apiBase: string
+  priority: string
+}
+
+const EMPTY_DRAFT: KeyDraft = { id: '', label: '', apiKey: '', apiBase: '', priority: '' }
+
 export default function Models() {
   const [tab, setTab] = useState<Modality>('text')
   const [providers, setProviders] = useState<ProviderRow[]>([])
   const [models, setModels] = useState<CatalogModel[]>([])
   const [defaultModel, setDefaultModel] = useState<string | null>(null)
 
-  const [apiKey, setApiKey] = useState('')
-  const [apiBase, setApiBase] = useState('https://api.agnes-ai.cn/v1')
   const [showKey, setShowKey] = useState(false)
+  /** null = 面板关闭 */
+  const [draft, setDraft] = useState<KeyDraft | null>(null)
 
   const [saving, setSaving] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [loadingModels, setLoadingModels] = useState(false)
+  const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   /** 上一次识别时被判定为「不属于当前模态」而跳过的模型 */
   const [skipped, setSkipped] = useState<SkippedModel[]>([])
 
-  const current = providers.find((p) => p.type === tab)
+  /** 当前模态的号池，按 priority 升序 */
+  const pool = useMemo(
+    () =>
+      providers
+        .filter((p) => p.type === tab)
+        .slice()
+        .sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100)),
+    [providers, tab],
+  )
+  const activePool = pool.filter((p) => p.is_active && p.has_key)
 
   useEffect(() => {
     loadProviders()
   }, [])
 
   useEffect(() => {
-    if (current) setApiBase(current.api_base || 'https://api.agnes-ai.cn/v1')
-    setApiKey('')
+    setDraft(null)
     setSkipped([])
+    setShowKey(false)
     loadModels(tab)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, providers.length])
+  }, [tab])
 
   async function loadProviders() {
     try {
@@ -93,9 +122,38 @@ export default function Models() {
     }
   }
 
-  /** 保存 Key —— 后端会立刻调上游 /v1/models 自动识别模型 */
-  async function save() {
-    if (!apiKey.trim()) {
+  function openAdd() {
+    setError('')
+    setNotice('')
+    setSkipped([])
+    setShowKey(false)
+    setDraft({ ...EMPTY_DRAFT, apiBase: pool[0]?.api_base || BASE_PRESETS[0].value })
+  }
+
+  function openEdit(p: ProviderRow) {
+    setError('')
+    setNotice('')
+    setSkipped([])
+    setShowKey(false)
+    setDraft({
+      id: p.id,
+      label: p.label ?? '',
+      apiKey: '',
+      apiBase: p.api_base || BASE_PRESETS[0].value,
+      priority: String(p.priority ?? 100),
+    })
+  }
+
+  /**
+   * 保存一把 Key。
+   * - 新增（draft.id 为空）走 `?action=add`，不会覆盖号池里已有的 Key
+   * - 编辑（有 id）时留空 api_key 表示「保持原 Key 不变」
+   * 后端保存后会自动调上游 /v1/models 识别模型。
+   */
+  async function saveKey() {
+    if (!draft) return
+    const isAdd = !draft.id
+    if (isAdd && !draft.apiKey.trim()) {
       setError('请填写 API Key')
       return
     }
@@ -103,6 +161,16 @@ export default function Models() {
     setError('')
     setNotice('')
     setSkipped([])
+    const prio = Number(draft.priority)
+    const body: Record<string, unknown> = {
+      type: tab,
+      api_base: draft.apiBase.trim(),
+    }
+    if (draft.apiKey.trim()) body.api_key = draft.apiKey.trim()
+    if (draft.label.trim()) body.label = draft.label.trim()
+    if (Number.isFinite(prio) && draft.priority.trim() !== '') body.priority = prio
+    if (!isAdd) body.id = draft.id
+
     try {
       const r = await invokeHttp<{
         discovered: number | null
@@ -112,13 +180,14 @@ export default function Models() {
         discover_error: string | null
       }>('admin-providers', {
         method: 'POST',
-        body: { type: tab, api_key: apiKey.trim(), api_base: apiBase.trim(), id: current?.id },
+        query: isAdd ? { action: 'add' } : undefined,
+        body,
       })
       clearModelCache(tab)
       await loadProviders()
       await loadModels(tab)
-      setApiKey('')
       setSkipped(r.skipped ?? [])
+      setDraft(null)
       if (r.discover_error) {
         setError(`Key 已保存，但自动识别模型失败：${r.discover_error}`)
       } else {
@@ -126,7 +195,9 @@ export default function Models() {
           r.upstream_total && r.skipped?.length
             ? `（上游共 ${r.upstream_total} 个，其余 ${r.skipped.length} 个属于其它模态，已自动排除）`
             : ''
-        setNotice(`保存成功，已识别到 ${r.discovered ?? 0} 个「${MODALITY_LABEL[tab]}」模型${extra}`)
+        setNotice(
+          `${isAdd ? '已加入号池' : '已更新'}，识别到 ${r.discovered ?? 0} 个「${MODALITY_LABEL[tab]}」模型${extra}`,
+        )
       }
     } catch (e) {
       setError((e as Error).message)
@@ -135,7 +206,77 @@ export default function Models() {
     }
   }
 
-  /** 手动重新同步上游模型列表 */
+  async function patchKey(p: ProviderRow, body: Record<string, unknown>, okMsg?: string) {
+    setBusyId(p.id)
+    setError('')
+    setNotice('')
+    try {
+      const r = await invokeHttp<{ providers: ProviderRow[] }>('admin-providers', {
+        method: 'PATCH',
+        body: { id: p.id, ...body },
+      })
+      // 后端 PATCH 会回传最新列表，直接用，省一次请求
+      if (r.providers) setProviders(r.providers)
+      else await loadProviders()
+      clearModelCache(tab)
+      await loadModels(tab)
+      if (okMsg) setNotice(okMsg)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  async function deleteKey(p: ProviderRow) {
+    if (!window.confirm(`确定从号池中删除「${p.label || p.api_key_masked}」吗？此操作不可恢复。`)) return
+    setBusyId(p.id)
+    setError('')
+    setNotice('')
+    try {
+      const r = await invokeHttp<{ providers: ProviderRow[] }>('admin-providers', {
+        method: 'DELETE',
+        query: { id: p.id },
+      })
+      if (r.providers) setProviders(r.providers)
+      else await loadProviders()
+      clearModelCache(tab)
+      await loadModels(tab)
+      setNotice(`已删除「${p.label || p.api_key_masked}」`)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  /**
+   * 调整顺序。号池按 priority 升序命中，所以这里直接和相邻那把 Key
+   * 交换 priority；两者相同（历史数据）时用 ±10 兜底。
+   */
+  async function moveKey(index: number, dir: -1 | 1) {
+    const a = activePool[index]
+    const b = activePool[index + dir]
+    if (!a || !b) return
+    const pa = a.priority ?? 100
+    const pb = b.priority ?? 100
+    const [na, nb] = pa === pb ? (dir < 0 ? [pb - 10, pb] : [pb, pb + 10]) : [pb, pa]
+    setBusyId(a.id)
+    setError('')
+    try {
+      await invokeHttp('admin-providers', { method: 'PATCH', body: { id: a.id, priority: na } })
+      await invokeHttp('admin-providers', { method: 'PATCH', body: { id: b.id, priority: nb } })
+      clearModelCache(tab)
+      await loadProviders()
+      setNotice('顺序已调整')
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  /** 手动重新同步上游模型列表（用号池里第一把可用的 Key） */
   async function resync() {
     setSyncing(true)
     setError('')
@@ -196,19 +337,6 @@ export default function Models() {
     }
   }
 
-  async function toggleActive() {
-    if (!current) return
-    setError('')
-    setNotice('')
-    try {
-      await invokeHttp('admin-providers', { method: 'PATCH', body: { id: current.id, is_active: !current.is_active } })
-      clearModelCache(tab)
-      await loadProviders()
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
-
   async function toggleModel(m: CatalogModel) {
     setError('')
     try {
@@ -233,6 +361,17 @@ export default function Models() {
     }
   }
 
+  /** 某把 Key 在号池中的「实际顺序」文案。 */
+  function poolBadge(p: ProviderRow, i: number) {
+    if (!p.is_active) return { text: '已停用', cls: 'bg-gray-100 text-gray-400' }
+    if (!p.has_key) return { text: '无 Key', cls: 'bg-gray-100 text-gray-400' }
+    if (p.cooling) {
+      const s = p.cooldown_sec ?? 0
+      return { text: `限流中 ${s > 0 ? `${s}s` : ''}`, cls: 'bg-amber-50 text-amber-600' }
+    }
+    return { text: `第 ${i + 1} 顺位`, cls: 'bg-emerald-50 text-emerald-600' }
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
@@ -241,14 +380,14 @@ export default function Models() {
     >
       <h1 className="text-3xl font-bold tracking-tight text-gray-900">模型与 API</h1>
       <p className="mt-1 text-sm text-gray-500">
-        为文本 / 图片 / 视频分别配置 API Key，填写后自动识别可用模型，并决定前端用哪个
+        为文本 / 图片 / 视频分别配置 API Key，填好后自动识别可用模型，并决定前端用哪个
       </p>
 
-      {/* 模态切换：三种能力完全隔离，各自独立的 Key 与模型列表 */}
+      {/* 模态切换：三种能力完全隔离，各自独立的号池与模型列表 */}
       <div className="mt-5 flex gap-2 border-b border-gray-200 pb-3">
         {TABS.map((t) => {
           const active = tab === t.type
-          const p = providers.find((x) => x.type === t.type)
+          const n = providers.filter((x) => x.type === t.type && x.is_active && x.has_key).length
           return (
             <button
               key={t.type}
@@ -259,8 +398,14 @@ export default function Models() {
             >
               <t.icon className="h-4 w-4" />
               {MODALITY_LABEL[t.type]}
-              {p?.is_active && p.has_key && (
-                <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-400' : 'bg-emerald-500'}`} />
+              {n > 0 && (
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                    active ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-500'
+                  }`}
+                >
+                  {n}
+                </span>
               )}
             </button>
           )
@@ -280,139 +425,283 @@ export default function Models() {
         </p>
       )}
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[380px_1fr]">
-        {/* 左：Key 配置 */}
-        <div className="card space-y-5 p-5">
+      <div className="mt-5 grid gap-5 lg:grid-cols-[420px_1fr]">
+        {/* 左：号池 */}
+        <div className="card space-y-4 p-5">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-900">
-              <KeyRound className="h-4 w-4 text-white" />
+              <Layers className="h-4 w-4 text-white" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold tracking-tight text-gray-900">
-                {MODALITY_LABEL[tab]} API Key
+                {MODALITY_LABEL[tab]} 号池
               </h2>
-              <p className="text-[11px] text-gray-400">{TABS.find((t) => t.type === tab)?.hint}</p>
+              <p className="text-[11px] text-gray-400">
+                按顺序轮换 · 某把 Key 被限流时自动切下一把 · {activePool.length} 把在用
+              </p>
             </div>
           </div>
 
-          <div className="rounded-xl border border-gray-200 bg-gray-50/60 px-3 py-2.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-gray-400">当前状态</span>
-              {current?.has_key ? (
-                current.is_active ? (
-                  <span className="flex items-center gap-1 font-medium text-emerald-600">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> 已启用
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1 font-medium text-amber-600">
-                    <AlertCircle className="h-3.5 w-3.5" /> 已配置未启用
-                  </span>
+          {/* Key 列表 */}
+          {pool.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center">
+              <KeyRound className="mx-auto h-7 w-7 text-gray-300" />
+              <p className="mt-2 text-sm font-medium text-gray-900">还没有配置 Key</p>
+              <p className="mt-1 text-xs text-gray-400">添加后自动识别可用模型</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {pool.map((p) => {
+                // 顺序只在「启用中」的 Key 之间计算，停用的不占用顺位
+                const activeIdx = activePool.findIndex((x) => x.id === p.id)
+                const badge = poolBadge(p, activeIdx >= 0 ? activeIdx : 0)
+                const busy = busyId === p.id
+                const isFirst = activeIdx === 0
+                const isLast = activeIdx === activePool.length - 1
+                return (
+                  <div
+                    key={p.id}
+                    className={`rounded-xl border px-3 py-3 transition ${
+                      p.in_use ? 'border-gray-900/15 bg-gray-50/70' : 'border-gray-200'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-gray-900">
+                            {p.label || p.name}
+                          </span>
+                          <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}>
+                            {badge.text}
+                          </span>
+                        </div>
+                        <div className="mt-1 truncate font-mono text-[11px] text-gray-500">
+                          {p.has_key ? p.api_key_masked : '（尚未填写 Key）'}
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-gray-400">
+                          <span>优先级 {p.priority ?? 100}</span>
+                          <span>模型 {p.model_count} 个</span>
+                          {p.last_used_at && (
+                            <span>最近使用 {new Date(p.last_used_at).toLocaleTimeString('zh-CN')}</span>
+                          )}
+                        </div>
+                        {p.last_error && (
+                          <div className="mt-1 truncate text-[10px] text-amber-600" title={p.last_error}>
+                            {p.last_error}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <div className="flex gap-0.5">
+                          <button
+                            onClick={() => moveKey(activeIdx, -1)}
+                            disabled={!p.in_use || activeIdx <= 0 || !!busyId}
+                            title="上移（更优先）"
+                            className="rounded-lg p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-25"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => moveKey(activeIdx, 1)}
+                            disabled={!p.in_use || activeIdx < 0 || isLast || !!busyId}
+                            title="下移（更靠后）"
+                            className="rounded-lg p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-25"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <div className="flex gap-0.5">
+                          <button
+                            onClick={() => openEdit(p)}
+                            disabled={!!busyId}
+                            title="编辑 / 更换 Key"
+                            className="rounded-lg p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-25"
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() =>
+                              patchKey(
+                                p,
+                                { is_active: !p.is_active },
+                                p.is_active ? `已停用「${p.label || p.name}」` : `已启用「${p.label || p.name}」`,
+                              )
+                            }
+                            disabled={!!busyId || (!p.has_key && !p.is_active)}
+                            title={p.is_active ? '停用（不参与轮换）' : '启用'}
+                            className="rounded-lg p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-25"
+                          >
+                            {busy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Power className={`h-3.5 w-3.5 ${p.is_active ? '' : 'text-gray-300'}`} />
+                            )}
+                          </button>
+                          <button
+                            onClick={() => deleteKey(p)}
+                            disabled={!!busyId}
+                            title="从号池删除"
+                            className="rounded-lg p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-25"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 冷却中的 Key 给一个手动复位入口 */}
+                    {p.cooling && (
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-2 py-1.5">
+                        <span className="text-[10px] text-amber-700">
+                          因触发上游限流暂停使用，冷却结束后自动回归
+                        </span>
+                        <button
+                          onClick={() => patchKey(p, { reset_limit: true }, `已解除「${p.label || p.name}」的限流冷却`)}
+                          disabled={!!busyId}
+                          className="flex shrink-0 items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-amber-700 transition hover:bg-amber-100 disabled:opacity-40"
+                        >
+                          <TimerReset className="h-3 w-3" />
+                          立即恢复
+                        </button>
+                      </div>
+                    )}
+
+                    {isFirst && p.in_use && pool.length > 1 && (
+                      <div className="mt-2 text-[10px] text-gray-400">当前优先使用这把 Key</div>
+                    )}
+                  </div>
                 )
-              ) : (
-                <span className="flex items-center gap-1 font-medium text-gray-400">
-                  <AlertCircle className="h-3.5 w-3.5" /> 尚未配置
-                </span>
-              )}
+              })}
             </div>
-            {current?.has_key && (
-              <div className="mt-2 font-mono text-[11px] text-gray-500">{current.api_key_masked}</div>
-            )}
-            {current?.last_checked_at && (
-              <div className="mt-1 text-[11px] text-gray-400">
-                上次校验 {new Date(current.last_checked_at).toLocaleString('zh-CN')}
-              </div>
-            )}
-          </div>
+          )}
 
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-gray-500">API Key</label>
-            <div className="relative">
-              <input
-                type={showKey ? 'text' : 'password'}
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder={current?.has_key ? '留空则保持原 Key 不变' : 'sk-...'}
-                className="input pr-10 font-mono text-xs"
-              />
+          {!draft ? (
+            <button onClick={openAdd} className="btn-primary w-full">
+              <Plus className="h-4 w-4" />
+              添加 Key 到号池
+            </button>
+          ) : (
+            /* —— 编辑 / 新增表单 —— */
+            <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-gray-900">
+                  {draft.id ? '编辑 Key' : '新增 Key'}
+                </span>
+                <button
+                  onClick={() => setDraft(null)}
+                  className="rounded-lg p-1 text-gray-400 transition hover:bg-gray-200 hover:text-gray-900"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-gray-500">备注名</label>
+                  <input
+                    value={draft.label}
+                    onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+                    placeholder={draft.id ? '如 主号' : '留空自动命名'}
+                    className="input text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-gray-500">
+                    优先级<span className="ml-1 text-gray-400">（越小越先用）</span>
+                  </label>
+                  <input
+                    value={draft.priority}
+                    onChange={(e) => setDraft({ ...draft, priority: e.target.value })}
+                    inputMode="numeric"
+                    placeholder="自动排到队尾"
+                    className="input font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-gray-500">API Key</label>
+                <div className="relative">
+                  <input
+                    type={showKey ? 'text' : 'password'}
+                    value={draft.apiKey}
+                    onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
+                    placeholder={draft.id ? '留空则保持原 Key 不变' : 'sk-...'}
+                    className="input pr-10 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((s) => !s)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
+                  >
+                    {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-gray-500">接口地址（Base URL）</label>
+                <input
+                  value={draft.apiBase}
+                  onChange={(e) => setDraft({ ...draft, apiBase: e.target.value })}
+                  className="input font-mono text-xs"
+                />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {BASE_PRESETS.map((b) => (
+                    <button
+                      key={b.value}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, apiBase: b.value })}
+                      className={`rounded-lg border px-2 py-1 text-[11px] transition ${
+                        draft.apiBase === b.value
+                          ? 'border-gray-900 bg-gray-900 text-white'
+                          : 'border-gray-200 text-gray-500 hover:border-gray-300 hover:text-gray-900'
+                      }`}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <button
-                type="button"
-                onClick={() => setShowKey((s) => !s)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
+                onClick={saveKey}
+                disabled={saving || (!draft.id && !draft.apiKey.trim())}
+                className="btn-primary w-full"
               >
-                {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                {saving ? '识别模型中…' : draft.id ? '保存修改' : '保存并识别模型'}
               </button>
             </div>
-          </div>
+          )}
 
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-gray-500">接口地址（Base URL）</label>
-            <input
-              value={apiBase}
-              onChange={(e) => setApiBase(e.target.value)}
-              className="input font-mono text-xs"
-            />
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {BASE_PRESETS.map((b) => (
-                <button
-                  key={b.value}
-                  type="button"
-                  onClick={() => setApiBase(b.value)}
-                  className={`rounded-lg border px-2 py-1 text-[11px] transition ${
-                    apiBase === b.value
-                      ? 'border-gray-900 bg-gray-900 text-white'
-                      : 'border-gray-200 text-gray-500 hover:border-gray-300 hover:text-gray-900'
-                  }`}
-                >
-                  {b.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button onClick={save} disabled={saving || !apiKey.trim()} className="btn-primary flex-1">
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-              {saving ? '识别模型中…' : '保存并识别模型'}
-            </button>
+          <div className="flex gap-2">
             <button
               onClick={resync}
-              disabled={syncing || !current?.has_key}
-              className="btn-ghost"
+              disabled={syncing || activePool.length === 0}
+              className="btn-ghost flex-1"
               title="按命名规则重新拉取上游模型列表（不消耗额外额度）"
             >
               <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-              同步
+              同步模型
+            </button>
+            <button
+              onClick={deepVerify}
+              disabled={syncing || activePool.length === 0}
+              title="逐个询问上游确认每个模型的真实类型，更权威但会消耗上游额度"
+              className="btn-ghost flex-1"
+            >
+              <ShieldCheck className={`h-3.5 w-3.5 ${syncing ? 'animate-pulse' : ''}`} />
+              深度校验
             </button>
           </div>
-
-          <button
-            onClick={deepVerify}
-            disabled={syncing || !current?.has_key}
-            title="逐个询问上游确认每个模型的真实类型，更权威但会消耗上游额度"
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:border-gray-900 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ShieldCheck className={`h-3.5 w-3.5 ${syncing ? 'animate-pulse' : ''}`} />
-            深度校验模型类型（消耗额度）
-          </button>
-
-          <button
-            onClick={toggleActive}
-            disabled={!current?.has_key}
-            className={`flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-              current?.is_active
-                ? 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                : 'border-gray-900 bg-gray-900 text-white hover:bg-black'
-            }`}
-          >
-            <Power className="h-4 w-4" />
-            {current?.is_active ? '停用该 Key' : '启用该 Key'}
-          </button>
 
           <p className="flex items-start gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[11px] leading-relaxed text-gray-400">
             <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              Key 仅保存在服务端，前端只读取到脱敏后的提示。识别模型时会逐个探测模型真实能力，
-              属于其它模态的会被自动排除，因此文本模型不会出现在图片 / 视频列表里。
+              Key 仅保存在服务端，前端只读到脱敏提示。请求按顺序使用号池中的 Key，
+              某把被上游限流会立刻切到下一把；全部限流时才进入排队重试。
             </span>
           </p>
 
@@ -461,7 +750,7 @@ export default function Models() {
             <div className="flex h-56 flex-col items-center justify-center text-center">
               <AlertCircle className="h-8 w-8 text-gray-300" />
               <p className="mt-3 text-sm font-medium text-gray-900">还没有识别到{MODALITY_LABEL[tab]}模型</p>
-              <p className="mt-1 text-xs text-gray-400">在左侧填写该模态的 API Key 并保存，系统会自动拉取可用模型</p>
+              <p className="mt-1 text-xs text-gray-400">在左侧号池里添加该模态的 API Key 并保存，系统会自动拉取可用模型</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
