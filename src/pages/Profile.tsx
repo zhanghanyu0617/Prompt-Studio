@@ -55,10 +55,11 @@ export default function Profile() {
   const [paying, setPaying] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [fromSponsor, setFromSponsor] = useState(false)
-  const [payChannel, setPayChannel] = useState<'alipay' | 'wxpay'>('alipay')
   const [qrInfo, setQrInfo] = useState<{ qrcode: string; name: string; money: number; orderId: string; channel: 'alipay' | 'wxpay' } | null>(null)
   const [upgradeBlocked, setUpgradeBlocked] = useState<string | null>(null)
   const [paidOk, setPaidOk] = useState(false)
+  // 待支付的套餐（点按钮后先弹支付方式选择，再下单）
+  const [pendingPlan, setPendingPlan] = useState<{ key: string; name: string; price: number } | null>(null)
 
   useEffect(() => {
     load()
@@ -102,28 +103,46 @@ export default function Profile() {
     setQuota((q.data as UserQuota) ?? null)
   }
 
-  async function upgrade(plan: string) {
+  /** 手机端：把网关返回的二维码链接转成对应 App 的 scheme 直接跳起。 */
+  function jumpToApp(qrcode: string, channel: 'alipay' | 'wxpay') {
+    // 已是原生 scheme（如微信 wxp://）→ 直接跳
+    if (/^(wxp|weixin|alipay|alipays|alipayqr):\/\//i.test(qrcode)) {
+      window.location.href = qrcode
+      return
+    }
+    if (channel === 'wxpay') {
+      // 微信二维码页 → 拉起微信扫一扫
+      window.location.href = `weixin://scanqrcode`
+      return
+    }
+    // 支付宝：把 qr.alipay.com/xxx 里的 code 交给支付宝 App 唤起收银台
+    const code = qrcode.replace(/^https?:\/\/qr\.alipay\.com\//i, '')
+    window.location.href = `alipayqr://platformapi/startapp?saId=10000007&qrcode=${encodeURIComponent(code)}`
+  }
+
+  /** 真正下单。channel 显式传入，避免依赖 state 更新的时序。 */
+  async function upgrade(plan: string, channel: 'alipay' | 'wxpay') {
     if (plan === 'free' || paying) return
     setError('')
     setPaying(plan)
+    setPendingPlan(null)
     try {
       const device = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'pc'
       const res = await invoke<{ qrcode: string; payurl: string; money: number; name: string; orderId: string }>(
         'payment-create',
-        { plan, device, pay_type: payChannel },
+        { plan, device, pay_type: channel },
       )
-      if (res.qrcode) {
-        if (device === 'mobile') {
-          const scheme =
-            payChannel === 'wxpay'
-              ? `weixin://dl/business/?t=${encodeURIComponent(res.qrcode)}`
-              : `alipayqr://platformapi/startapp?saId=10000007&qrcode=${encodeURIComponent(res.qrcode)}`
-          window.location.href = scheme
-        } else {
-          setQrInfo({ qrcode: res.qrcode, name: res.name, money: res.money, orderId: res.orderId, channel: payChannel })
-        }
-      } else if (res.payurl) {
+      if (res.payurl) {
+        // 网关直接给了可跳转的收银台地址，优先用它
         window.location.href = res.payurl
+      } else if (res.qrcode) {
+        if (device === 'mobile') {
+          jumpToApp(res.qrcode, channel)
+          // 跳转后仍展示二维码作为兜底（用户返回页面时可继续扫码）
+          setQrInfo({ qrcode: res.qrcode, name: res.name, money: res.money, orderId: res.orderId, channel })
+        } else {
+          setQrInfo({ qrcode: res.qrcode, name: res.name, money: res.money, orderId: res.orderId, channel })
+        }
       } else {
         setError('支付下单成功但未返回支付链接')
       }
@@ -136,13 +155,14 @@ export default function Profile() {
 
   const currentPlan = profile?.role === 'user' ? 'free' : (profile?.role ?? 'free')
 
-  // 已订阅有效付费套餐时，禁止中途切换/升级，改弹提示卡片
-  function handlePlanClick(p: { key: string; name: string }) {
+  // 已订阅有效付费套餐时，禁止中途切换/升级，改弹提示卡片；
+  // 否则先弹「选支付方式」弹窗，确认后再下单。
+  function handlePlanClick(p: { key: string; name: string; price: number }) {
     if (PAID_PLANS.has(currentPlan) && p.key !== currentPlan && PAID_PLANS.has(p.key)) {
       setUpgradeBlocked(p.name)
       return
     }
-    upgrade(p.key)
+    setPendingPlan({ key: p.key, name: p.name, price: p.price })
   }
 
   return (
@@ -200,32 +220,12 @@ export default function Profile() {
         )}
       </div>
 
-      {/* 订阅提示 + 支付通道选择 */}
+      {/* 订阅提示 */}
       <div className="flex items-start gap-2.5 rounded-2xl border border-gray-200 bg-gray-50/60 px-4 py-3 text-sm text-gray-500">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
         <span>
           订阅后，在<strong className="font-semibold text-gray-700">当前套餐有效期内不可中途变更或升级</strong>；到期后可在本页重新选择套餐。
         </span>
-      </div>
-
-      <div className="flex items-center gap-3">
-        <span className="text-sm font-medium text-gray-600">支付方式</span>
-        <div className="inline-flex rounded-xl border border-gray-200 bg-white p-1">
-          {([
-            { key: 'alipay', label: '支付宝' },
-            { key: 'wxpay', label: '微信支付' },
-          ] as const).map((c) => (
-            <button
-              key={c.key}
-              onClick={() => setPayChannel(c.key)}
-              className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
-                payChannel === c.key ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-500 hover:text-gray-900'
-              }`}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* 套餐选择 */}
@@ -311,7 +311,7 @@ export default function Profile() {
             这个网站是穷鬼用 200 块零钱堆出来的。要是觉得好笑，就帮作者回口血吧 —— ¥199，够喝好几杯奶茶了。
           </p>
           <button
-            onClick={() => upgrade('sponsor')}
+            onClick={() => setPendingPlan({ key: 'sponsor', name: '帮作者回血', price: 199 })}
             disabled={!!paying}
             className="btn-primary shine mt-1 px-8"
           >
@@ -335,6 +335,69 @@ export default function Profile() {
       <p className="text-center text-[11px] text-gray-400">
         支付由易支付平台处理 · 付款成功后自动开通套餐并发放额度
       </p>
+
+      {/* 支付方式选择弹窗 */}
+      {pendingPlan && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => !paying && setPendingPlan(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className="card w-full max-w-sm p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-gray-900">选择支付方式</h3>
+              <button
+                onClick={() => !paying && setPendingPlan(null)}
+                className="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-2xl bg-gray-50 px-4 py-3 text-center">
+              <div className="text-sm text-gray-500">{pendingPlan.name}</div>
+              <div className="mt-0.5 text-2xl font-bold text-gray-900">¥{pendingPlan.price}</div>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {([
+                { key: 'wechat', label: '微信支付', channel: 'wxpay', color: 'bg-[#07C160]' },
+                { key: 'alipay', label: '支付宝', channel: 'alipay', color: 'bg-[#1677FF]' },
+              ] as const).map((c) => (
+                <button
+                  key={c.key}
+                  onClick={() => upgrade(pendingPlan.key, c.channel)}
+                  disabled={!!paying}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3.5 text-left transition hover:border-gray-300 hover:bg-gray-50 disabled:opacity-60"
+                >
+                  <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${c.color} text-white`}>
+                    <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
+                      <path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 3.2a6.8 6.8 0 110 13.6 6.8 6.8 0 010-13.6z" />
+                    </svg>
+                  </span>
+                  <span className="flex-1 text-sm font-semibold text-gray-900">{c.label}</span>
+                  {paying === pendingPlan.key ? (
+                    <span className="text-xs text-gray-400">下单中…</span>
+                  ) : (
+                    <span className="text-xs text-gray-400">›</span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            <p className="mt-4 text-center text-[11px] text-gray-400">
+              手机端将自动跳转对应 App；电脑端展示二维码扫码支付
+            </p>
+          </motion.div>
+        </motion.div>
+      )}
 
       {/* 扫码支付弹窗 */}
       {qrInfo && (
