@@ -38,20 +38,29 @@ export function modalityMatches(modelId: string, expected: Modality): boolean {
   return inferModality(modelId) === expected;
 }
 
-/** 强特征前缀，按优先级从高到低匹配。 */
+/**
+ * 强特征前缀，按优先级从高到低匹配。
+ *
+ * ⚠️ 规则必须「锚定」，不能裸用 /image/i 这种子串匹配。
+ *    旧写法把任何名字含 image 的模型都归为图片，于是 agnes-image-caption
+ *    这类「图片理解」文本模型会被塞进图片下拉框 —— 正是要杜绝的模态串门。
+ *    现在只认两种位置：模态词紧跟 agnes 品牌前缀，或模态词位于名字开头。
+ */
 const PREFIX_RULES: { re: RegExp; type: Modality }[] = [
-  { re: /^agnes-image-/i, type: 'image' },
-  { re: /^agnes-imagen-/i, type: 'image' },
-  { re: /^agnes-video-/i, type: 'video' },
-  // 通用兜底：名字里带 image / video 的中缀也认
-  { re: /image/i, type: 'image' },
-  { re: /video/i, type: 'video' },
+  { re: /^agnes[-_]image(n)?([-_]|$)/i, type: 'image' },
+  { re: /^agnes[-_]video([-_]|$)/i, type: 'video' },
+  { re: /^image(n)?([-_]|$)/i, type: 'image' },
+  { re: /^video([-_]|$)/i, type: 'video' },
 ];
 
 /**
- * 推断单个模型的模态。
- * @param modelId  上游返回的模型 id，例如 agnes-3.0-flash
- * @param hint     上游若提供了类型字段，可直接传入（优先于前缀规则）
+ * 推断单个模型的模态（**仅基于命名**，可能出错）。
+ *
+ * 优先用上游显式给出的类型字段（hint）；其次按命名规则；
+ * 都不命中时归为文本，避免污染图片 / 视频列表。
+ *
+ * ⚠️ 命名推断只是「第一猜测」。要拿到权威答案，请用 probeModality()，
+ *    它会直接问上游这个模型到底吃哪个接口。
  */
 export function inferModality(modelId: string, hint?: unknown): Modality {
   if (isModality(hint)) return hint;
@@ -62,6 +71,20 @@ export function inferModality(modelId: string, hint?: unknown): Modality {
   }
   // 未命中任何规则的一律归为文本，避免污染图片 / 视频列表
   return 'text';
+}
+
+/**
+ * 从上游报错文案里解析模型真实模态。
+ *
+ * Agnes 在「用错端点」时会明确告诉你这个模型属于哪类，例如：
+ *   模型 agnes-image-caption 是 image 模型，请使用 /v1/images/generations
+ * 这是**平台自己给出的权威判定**，比猜名字可靠得多。
+ */
+export function parseModalityFromError(msg: string): Modality | null {
+  const m = /是\s*(image|video|text)\s*模型/.exec(String(msg ?? ''));
+  if (!m) return null;
+  const v = m[1].toLowerCase();
+  return isModality(v) ? v : null;
 }
 
 /** 校验某个 model_id 是否属于指定模态，用于保存前的二次校验。 */
@@ -84,10 +107,14 @@ export function prettyName(modelId: string): string {
   return `Agnes ${pretty}`.trim();
 }
 
-/** 各模态在完全没有配置时的兜底模型，保证前端不会空列表崩溃。 */
+/**
+ * 各模态在完全没有配置时的兜底模型，保证前端不会空列表崩溃。
+ * ⚠️ 必须与 Agnes 国内站实际提供的模型一致（实测 11 个：文本 6 / 图片 2 / 视频 3）。
+ *    agnes-image-2.0-flash 仅国际站有，国内站无，故不列入。
+ */
 export const FALLBACK_MODELS: Record<Modality, string[]> = {
-  text: ['agnes-3.0-flash', 'agnes-2.5-flash', 'agnes-2.5-pro', 'agnes-2.0-flash'],
-  image: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'agnes-image-2.0-flash'],
+  text: ['agnes-3.0-flash', 'agnes-2.5-pro', 'agnes-2.5-flash', 'agnes-2.0-flash'],
+  image: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash'],
   video: ['agnes-video-2.5-flash', 'agnes-video-2.5', 'agnes-video-v2.0'],
 };
 

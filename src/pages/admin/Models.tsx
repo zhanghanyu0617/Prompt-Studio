@@ -25,6 +25,19 @@ const TABS: { type: Modality; icon: typeof Type; hint: string }[] = [
   { type: 'video', icon: Clapperboard, hint: '视频模块使用，接口 /v1/videos' },
 ]
 
+/** 常用接入点。国内站与国际站的 Key 不通用，切换时记得同步换 Key。 */
+const BASE_PRESETS = [
+  { value: 'https://api.agnes-ai.cn/v1', label: '国内站 api.agnes-ai.cn（当前使用）' },
+  { value: 'https://apihub.agnes-ai.com/v1', label: '国际站 apihub.agnes-ai.com' },
+]
+
+/** 被跳过的模型，用于在界面上说明「为什么某个模型没出现」。 */
+interface SkippedModel {
+  model_id: string
+  modality: Modality
+  source: string
+}
+
 export default function Models() {
   const [tab, setTab] = useState<Modality>('text')
   const [providers, setProviders] = useState<ProviderRow[]>([])
@@ -32,7 +45,7 @@ export default function Models() {
   const [defaultModel, setDefaultModel] = useState<string | null>(null)
 
   const [apiKey, setApiKey] = useState('')
-  const [apiBase, setApiBase] = useState('https://apihub.agnes-ai.com/v1')
+  const [apiBase, setApiBase] = useState('https://api.agnes-ai.cn/v1')
   const [showKey, setShowKey] = useState(false)
 
   const [saving, setSaving] = useState(false)
@@ -40,6 +53,8 @@ export default function Models() {
   const [loadingModels, setLoadingModels] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  /** 上一次识别时被判定为「不属于当前模态」而跳过的模型 */
+  const [skipped, setSkipped] = useState<SkippedModel[]>([])
 
   const current = providers.find((p) => p.type === tab)
 
@@ -48,8 +63,9 @@ export default function Models() {
   }, [])
 
   useEffect(() => {
-    if (current) setApiBase(current.api_base || 'https://apihub.agnes-ai.com/v1')
+    if (current) setApiBase(current.api_base || 'https://api.agnes-ai.cn/v1')
     setApiKey('')
+    setSkipped([])
     loadModels(tab)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, providers.length])
@@ -86,8 +102,15 @@ export default function Models() {
     setSaving(true)
     setError('')
     setNotice('')
+    setSkipped([])
     try {
-      const r = await invokeHttp<{ discovered: number | null; discover_error: string | null }>('admin-providers', {
+      const r = await invokeHttp<{
+        discovered: number | null
+        upstream_total: number | null
+        verified: number
+        skipped: SkippedModel[]
+        discover_error: string | null
+      }>('admin-providers', {
         method: 'POST',
         body: { type: tab, api_key: apiKey.trim(), api_base: apiBase.trim(), id: current?.id },
       })
@@ -95,10 +118,15 @@ export default function Models() {
       await loadProviders()
       await loadModels(tab)
       setApiKey('')
+      setSkipped(r.skipped ?? [])
       if (r.discover_error) {
         setError(`Key 已保存，但自动识别模型失败：${r.discover_error}`)
       } else {
-        setNotice(`保存成功，已自动识别到 ${r.discovered ?? 0} 个「${MODALITY_LABEL[tab]}」模型`)
+        const extra =
+          r.upstream_total && r.skipped?.length
+            ? `（上游共 ${r.upstream_total} 个，其余 ${r.skipped.length} 个属于其它模态，已自动排除）`
+            : ''
+        setNotice(`保存成功，已识别到 ${r.discovered ?? 0} 个「${MODALITY_LABEL[tab]}」模型${extra}`)
       }
     } catch (e) {
       setError((e as Error).message)
@@ -112,15 +140,55 @@ export default function Models() {
     setSyncing(true)
     setError('')
     setNotice('')
+    setSkipped([])
     try {
-      const r = await invokeHttp<{ discovered: number }>('admin-providers', {
-        method: 'POST',
-        query: { action: 'sync', type: tab },
-      })
+      const r = await invokeHttp<{ discovered: number; upstream_total: number; skipped: SkippedModel[] }>(
+        'admin-providers',
+        { method: 'POST', query: { action: 'sync', type: tab } },
+      )
       clearModelCache(tab)
       await loadProviders()
       await loadModels(tab)
-      setNotice(`同步完成，当前共 ${r.discovered} 个「${MODALITY_LABEL[tab]}」模型`)
+      setSkipped(r.skipped ?? [])
+      setNotice(`同步完成，当前共 ${r.discovered} 个「${MODALITY_LABEL[tab]}」模型（上游总计 ${r.upstream_total} 个）`)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  /**
+   * 深度校验：逐个问上游「这个模型到底属于哪类」。
+   * 比命名匹配更权威，但每个模型要发一次请求，会消耗上游额度，
+   * 所以单独做成按钮、由人显式触发。
+   */
+  async function deepVerify() {
+    setSyncing(true)
+    setError('')
+    setNotice('')
+    setSkipped([])
+    try {
+      const r = await invokeHttp<{
+        discovered: number
+        upstream_total: number
+        verified: number
+        skipped: SkippedModel[]
+      }>('admin-providers', { method: 'POST', query: { action: 'sync', type: tab, verify: '1' } })
+      clearModelCache(tab)
+      await loadProviders()
+      await loadModels(tab)
+      setSkipped(r.skipped ?? [])
+      if (r.verified === 0) {
+        setError(
+          '校验未取到上游答复（通常是触发了 API 速率限制）。已按命名规则归类，结果不受影响，稍后可再试。',
+        )
+      } else {
+        setNotice(
+          `深度校验完成：${r.verified}/${r.upstream_total} 个模型已由上游确认类型，` +
+            `当前「${MODALITY_LABEL[tab]}」共 ${r.discovered} 个`,
+        )
+      }
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -283,6 +351,22 @@ export default function Models() {
               onChange={(e) => setApiBase(e.target.value)}
               className="input font-mono text-xs"
             />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {BASE_PRESETS.map((b) => (
+                <button
+                  key={b.value}
+                  type="button"
+                  onClick={() => setApiBase(b.value)}
+                  className={`rounded-lg border px-2 py-1 text-[11px] transition ${
+                    apiBase === b.value
+                      ? 'border-gray-900 bg-gray-900 text-white'
+                      : 'border-gray-200 text-gray-500 hover:border-gray-300 hover:text-gray-900'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -294,12 +378,22 @@ export default function Models() {
               onClick={resync}
               disabled={syncing || !current?.has_key}
               className="btn-ghost"
-              title="重新拉取上游模型列表"
+              title="按命名规则重新拉取上游模型列表（不消耗额外额度）"
             >
               <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
               同步
             </button>
           </div>
+
+          <button
+            onClick={deepVerify}
+            disabled={syncing || !current?.has_key}
+            title="逐个询问上游确认每个模型的真实类型，更权威但会消耗上游额度"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:border-gray-900 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ShieldCheck className={`h-3.5 w-3.5 ${syncing ? 'animate-pulse' : ''}`} />
+            深度校验模型类型（消耗额度）
+          </button>
 
           <button
             onClick={toggleActive}
@@ -317,10 +411,29 @@ export default function Models() {
           <p className="flex items-start gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[11px] leading-relaxed text-gray-400">
             <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              Key 仅保存在服务端，前端只读取到脱敏后的提示。三种模态的 Key 相互独立，
-              文本模型的识别结果不会出现在图片 / 视频列表里。
+              Key 仅保存在服务端，前端只读取到脱敏后的提示。识别模型时会逐个探测模型真实能力，
+              属于其它模态的会被自动排除，因此文本模型不会出现在图片 / 视频列表里。
             </span>
           </p>
+
+          {skipped.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700">
+                <AlertCircle className="h-3.5 w-3.5" />
+                已自动排除 {skipped.length} 个非{MODALITY_LABEL[tab]}模型
+              </p>
+              <div className="mt-2 space-y-1">
+                {skipped.map((s) => (
+                  <div key={s.model_id} className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="truncate font-mono text-amber-800">{s.model_id}</span>
+                    <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-amber-600">
+                      {MODALITY_LABEL[s.modality]}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 右：模型列表 */}

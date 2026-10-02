@@ -13,8 +13,17 @@
 import { json, preflight } from '../_shared/cors.ts';
 import { sb } from '../_shared/supabase.ts';
 import { HttpError, requireAdmin } from '../_shared/auth.ts';
-import { inferModality, prettyName, isModality, DEFAULT_API_BASE, type Modality } from '../_shared/modality.ts';
+import {
+  inferModality,
+  prettyName,
+  isModality,
+  DEFAULT_API_BASE,
+  MODALITIES,
+  MODALITY_LABEL,
+  type Modality,
+} from '../_shared/modality.ts';
 import { invalidateProviderCache } from '../_shared/providers.ts';
+import { probeModels, type ProbeResult } from '../_shared/agnes.ts';
 
 interface ProviderRow {
   id: string;
@@ -77,10 +86,12 @@ Deno.serve(async (req) => {
         invalidateProviderCache(type);
 
         // 保存后立即探测上游模型列表，实现「填 key → 自动识别模型」
-        let discovered: number | null = null;
+        // verify 默认关闭（省上游额度），传 verify=true 才做逐个能力探测
+        const verify = body.verify === true;
+        let result: Awaited<ReturnType<typeof discoverAndStore>> | null = null;
         let discoverError: string | null = null;
         try {
-          discovered = await discoverAndStore(sup, targetId!, type, apiBase, apiKey);
+          result = await discoverAndStore(sup, targetId!, type, apiBase, apiKey, verify);
         } catch (e) {
           discoverError = (e as Error).message;
           await sup
@@ -92,7 +103,10 @@ Deno.serve(async (req) => {
         return json({
           ok: true,
           provider_id: targetId,
-          discovered,
+          discovered: result?.kept ?? null,
+          upstream_total: result?.total ?? null,
+          verified: result?.verified ?? 0,
+          skipped: result?.skipped ?? [],
           discover_error: discoverError,
           providers: await listProviders(sup),
         });
@@ -189,10 +203,11 @@ function maskKey(k: string): string {
   return `${s.slice(0, 6)}****${s.slice(-4)}`;
 }
 
-/** 手动触发重新同步。 */
+/** 手动触发重新同步。verify=1 时额外做逐个能力探测（耗上游额度）。 */
 async function syncModels(sup: ReturnType<typeof sb>, url: URL) {
   const type = url.searchParams.get('type');
   if (!isModality(type)) throw new HttpError(400, 'type 必须是 text / image / video');
+  const verify = url.searchParams.get('verify') === '1';
 
   const { data: p, error } = await sup
     .from('api_providers')
@@ -205,14 +220,27 @@ async function syncModels(sup: ReturnType<typeof sb>, url: URL) {
   if (error) throw new HttpError(500, '读取 provider 失败: ' + error.message);
   if (!p) throw new HttpError(400, '该模态还没有配置 API Key');
 
-  const count = await discoverAndStore(sup, p.id, type, p.api_base, p.api_key);
+  const r = await discoverAndStore(sup, p.id, type, p.api_base, p.api_key, verify);
   invalidateProviderCache(type);
-  return json({ ok: true, discovered: count });
+  return json({
+    ok: true,
+    discovered: r.kept,
+    upstream_total: r.total,
+    verified: r.verified,
+    skipped: r.skipped,
+  });
 }
 
 /**
- * 调用上游 GET /v1/models，按模态过滤后写入 model_catalog。
- * 只保留与当前 modality 相符的模型 —— 这是类型隔离的关键闸门。
+ * 调用上游 GET /v1/models，判定每个模型的真实模态，只保留与当前 modality
+ * 相符的写入 model_catalog。
+ *
+ * 判定分两层，兼顾准确与省额度：
+ *   1. 命名规则（inferModality）—— 免费、对当前 Agnes 模型集 100% 准确；
+ *   2. 能力探测（probeModels）—— 权威但耗额度，仅在 verify=true 时启用。
+ *
+ * verify=true 会用「故意打错端点」的方式让上游自报类型，代价是每个模型一次
+ * 请求。Agnes 免费档限流很紧，所以默认不开，由后台按钮显式触发。
  */
 async function discoverAndStore(
   sup: ReturnType<typeof sb>,
@@ -220,7 +248,13 @@ async function discoverAndStore(
   type: Modality,
   apiBase: string,
   apiKey: string,
-): Promise<number> {
+  verify = false,
+): Promise<{
+  kept: number;
+  skipped: { model_id: string; modality: Modality; source: string }[];
+  total: number;
+  verified: number;
+}> {
   const base = String(apiBase || DEFAULT_API_BASE).replace(/\/+$/, '');
   const res = await fetch(`${base}/models`, {
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -238,19 +272,47 @@ async function discoverAndStore(
   const raw: unknown[] = Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : [];
   if (raw.length === 0) throw new Error('上游未返回任何模型');
 
-  const rows = raw
+  const listed = raw
     .map((item) => {
       if (typeof item === 'string') return { id: item, hint: undefined, raw: { id: item } };
       const o = item as Record<string, unknown>;
       const id = String(o.id ?? o.model ?? o.name ?? '').trim();
-      return { id, hint: o.type ?? o.modality ?? o.object, raw: o };
+      // 上游若哪天补上类型字段，优先采信
+      const hint = o.type ?? o.modality ?? o.model_type;
+      return { id, hint, raw: o };
     })
-    .filter((m) => m.id)
-    // ★ 类型隔离闸门：只保留与目标模态一致的模型
-    .filter((m) => inferModality(m.id, m.hint) === type);
+    .filter((m) => m.id);
+
+  if (listed.length === 0) throw new Error('上游返回的模型都缺少 id 字段');
+
+  // 只有显式要求校验时才打探测，否则纯靠命名规则（省额度）
+  const probes = verify
+    ? await probeModels(listed.map((m) => m.id), base, apiKey)
+    : new Map<string, ProbeResult>();
+
+  let verified = 0;
+  const judged = listed.map((m) => {
+    const hint = isModality(m.hint) ? m.hint : undefined;
+    const pr = probes.get(m.id);
+    const usable = pr && pr.source === 'ability';
+    if (usable) verified++;
+    // 优先级：上游显式字段 > 能力探测（权威）> 命名推断
+    const modality = hint ?? (usable ? pr!.modality : inferModality(m.id));
+    return { ...m, modality, source: hint ? 'field' : usable ? 'ability' : 'name' };
+  });
+
+  // ★ 类型隔离闸门：只保留与目标模态一致的模型
+  const rows = judged.filter((m) => m.modality === type);
+  const skipped = judged
+    .filter((m) => m.modality !== type)
+    .map((m) => ({ model_id: m.id, modality: m.modality, source: m.source }));
 
   if (rows.length === 0) {
-    throw new Error(`上游返回了 ${raw.length} 个模型，但其中没有属于「${type}」类型的模型`);
+    const dist = summarize(judged.map((m) => m.modality));
+    throw new Error(
+      `上游共 ${listed.length} 个模型，但没有属于「${MODALITY_LABEL[type]}」的（分布：${dist}）。` +
+        `请确认这把 Key 是否有该能力的权限。`,
+    );
   }
 
   const payload = rows.map((m) => ({
@@ -258,7 +320,7 @@ async function discoverAndStore(
     type,
     model_id: m.id,
     display_name: prettyName(m.id),
-    raw: m.raw,
+    raw: { ...m.raw, _modality_source: m.source },
     discovered_at: new Date().toISOString(),
   }));
 
@@ -267,14 +329,28 @@ async function discoverAndStore(
     .upsert(payload, { onConflict: 'provider_id,model_id', ignoreDuplicates: false });
   if (error) throw new Error('写入模型目录失败: ' + error.message);
 
-  // 清理该 provider 下已经不在上游列表里的陈旧模型
+  // 清理该 provider 下、该模态里已经不在上游列表中的陈旧模型
   const ids = rows.map((m) => m.id);
-  await sup.from('model_catalog').delete().eq('provider_id', providerId).not('model_id', 'in', `(${ids.map((i) => `"${i}"`).join(',')})`);
+  await sup
+    .from('model_catalog')
+    .delete()
+    .eq('provider_id', providerId)
+    .eq('type', type)
+    .not('model_id', 'in', `(${ids.map((i) => `"${i}"`).join(',')})`);
 
   await sup
     .from('api_providers')
     .update({ last_checked_at: new Date().toISOString(), last_error: null })
     .eq('id', providerId);
 
-  return rows.length;
+  return { kept: rows.length, skipped, total: listed.length, verified };
+}
+
+/** 统计各模态数量，用于错误提示。 */
+function summarize(mods: Modality[]): string {
+  const c = new Map<Modality, number>();
+  for (const m of mods) c.set(m, (c.get(m) ?? 0) + 1);
+  return MODALITIES.filter((m) => c.has(m))
+    .map((m) => `${MODALITY_LABEL[m]} ${c.get(m)}`)
+    .join('、');
 }

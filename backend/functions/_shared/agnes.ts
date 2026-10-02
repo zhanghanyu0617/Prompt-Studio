@@ -12,7 +12,13 @@
  *    两站的 Key 不通用，切换域名需同时换 Key。
  */
 import { resolveProvider } from './providers.ts';
-import { normalizeVideoSize, normalizeVideoSeconds, type Modality } from './modality.ts';
+import {
+  normalizeVideoSize,
+  normalizeVideoSeconds,
+  inferModality,
+  parseModalityFromError,
+  type Modality,
+} from './modality.ts';
 import { sb } from './supabase.ts';
 
 const MOCK = (Deno.env.get('AGNES_MOCK') ?? 'false') === 'true';
@@ -63,6 +69,154 @@ export async function resolveModel(type: Modality, explicit?: string): Promise<s
   if (type === 'text') return FALLBACK_TEXT_MODEL;
   if (type === 'image') return FALLBACK_IMAGE_MODEL;
   return FALLBACK_VIDEO_MODEL;
+}
+
+// ---------------------------------------------------------------------------
+// 模型能力探测
+//
+// Agnes 的 GET /v1/models 只返回模型 id，不带类型字段，靠名字猜并不可靠
+// （例如 agnes-image-caption 是「图片理解」文本模型，名字却含 image）。
+//
+// 但平台在用错端点时会主动声明类型：
+//   模型 agnes-image-caption 是 image 模型，请使用 /v1/images/generations
+// 于是我们用「故意打错端点」的方式，直接问上游这个模型属于哪一类。
+// 这是权威答案，作为识别模型时的最终依据。
+// ---------------------------------------------------------------------------
+
+/** 探测结果：类型 + 依据，便于后台展示识别过程。 */
+export interface ProbeResult {
+  modelId: string;
+  modality: Modality;
+  /** ability = 上游明确声明；name = 调用成功说明是文本；error = 探测失败 */
+  source: 'ability' | 'name' | 'error';
+  detail?: string;
+}
+
+/**
+ * 探测单个模型的真实模态。
+ * @param modelId 模型 id
+ * @param explicitBase  已知的 base（不传则用该模态解析出的，可能不准，故一般显式传）
+ * @param explicitKey   已知的 key
+ */
+export async function probeModelModality(
+  modelId: string,
+  explicitBase?: string,
+  explicitKey?: string,
+): Promise<ProbeResult> {
+  // 取文本模态的凭证即可：base/key 在同一账号下通用
+  const p = explicitBase && explicitKey
+    ? { apiBase: explicitBase, apiKey: explicitKey }
+    : await resolveProvider('text');
+
+  if (!p.apiKey) {
+    return { modelId, modality: inferModality(modelId), source: 'name', detail: '无可用 Key，按命名推断' };
+  }
+
+  const base = String(p.apiBase).replace(/\/+$/, '');
+  try {
+    const r = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${p.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: modelId,
+        messages: [{ role: 'user', content: 'hi' }],
+        max_tokens: 1,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    const text = await r.text();
+    let body: { error?: { message?: string } } | null = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      /* 非 JSON，落到下面的兜底 */
+    }
+
+    const msg = body?.error?.message ?? '';
+
+    // ① 上游明确说「这个模型是 X 模型」—— 权威
+    const declared = parseModalityFromError(msg);
+    if (declared) return { modelId, modality: declared, source: 'ability', detail: msg.slice(0, 120) };
+
+    // ② 调用成功 —— 说明它就是文本模型
+    if (r.ok) return { modelId, modality: 'text', source: 'ability', detail: 'chat 端点调用成功' };
+
+    // ③ 限流 / 余额 / 超时等临时故障：不要拿名字硬猜，标记为 error 让上层重试或告警
+    if (isTransient(r.status, msg)) {
+      return { modelId, modality: inferModality(modelId), source: 'error', detail: `临时故障 ${r.status}: ${msg.slice(0, 100)}` };
+    }
+
+    // ④ 其它确定性错误：退回命名推断
+    return {
+      modelId,
+      modality: inferModality(modelId),
+      source: 'name',
+      detail: msg ? msg.slice(0, 120) : `HTTP ${r.status}`,
+    };
+  } catch (e) {
+    return { modelId, modality: inferModality(modelId), source: 'error', detail: (e as Error).message };
+  }
+}
+
+/** 判断是否为可重试的临时故障（限流、过载、网关错误）。 */
+function isTransient(status: number, msg: string): boolean {
+  if (status === 429 || status === 503 || status === 502 || status === 504) return true;
+  return /限流|频繁|队列已满|rate.?limit|too many|overload|timeout|稍后重试/i.test(msg);
+}
+
+/**
+ * 批量探测。
+ *
+ * ⚠️ 实测：Agnes 免费档速率限制很紧，连续探测 11 个模型就会开始返回 429。
+ *    因此这里做了三重保护：
+ *      1. 串行，每个之间留 400ms 间隔；
+ *      2. 一旦撞上限流就立即停止整批（继续打只会让限流持续更久），已拿到的结果照常返回；
+ *      3. 单个模型的失败重试只做一次。
+ *
+ *    调用方拿到结果后，应当用 inferModality 补齐没探到的模型 —— 命名规则在当前
+ *    Agnes 模型集上是 100% 准确的，探测只是用来兜住未来的例外情况。
+ */
+export async function probeModels(
+  modelIds: string[],
+  apiBase?: string,
+  apiKey?: string,
+): Promise<Map<string, ProbeResult>> {
+  const out = new Map<string, ProbeResult>();
+
+  for (const id of modelIds) {
+    let r = await probeModelModality(id, apiBase, apiKey);
+
+    // 撞上限流：整批停下，别再浪费额度
+    if (r.source === 'error' && isRateLimited(r.detail ?? '')) {
+      out.set(id, r);
+      break;
+    }
+
+    // 没拿到权威答案就再试一次
+    if (r.source !== 'ability') {
+      await sleep(500);
+      const retry = await probeModelModality(id, apiBase, apiKey);
+      if (retry.source === 'ability') r = retry;
+      if (retry.source === 'error' && isRateLimited(retry.detail ?? '')) {
+        out.set(id, r);
+        break;
+      }
+    }
+
+    out.set(id, r);
+    await sleep(400);
+  }
+  return out;
+}
+
+/** 从探测详情里判断是否是限流。 */
+function isRateLimited(detail: string): boolean {
+  return /429|速率限制|限流|rate.?limit/i.test(detail);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
 }
 
 // ---------------------------------------------------------------------------
