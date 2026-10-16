@@ -364,3 +364,99 @@ Supabase 收到路径后无法解析模块，运行时启动即失败。
 | video | `sk-RIsgC****` | `sk-Oqrz4****` | 均无冷却 |
 
 6 条记录的 `limited_until`、`last_error` 均为 `null`，`is_available` 均为 `true`。
+
+---
+
+## 九、厂商隔离（第三方 Key 支持）
+
+### 9.1 背景
+
+号池最初只服务单一厂商（Agnes 的多个账号）。当需要在后台「模型与 API」中
+接入**第三方**（OpenAI / DeepSeek / 中转聚合平台等）的 Key 时，暴露出三处
+把「Agnes 专属规则」误当成「所有厂商通用」的硬冲突。
+
+### 9.2 冲突清单
+
+| # | 位置 | 冲突表现 | 根因 |
+|---|---|---|---|
+| 1 | `admin-providers` 的 `discoverAndStore` | 第三方 Key 保存成功，但**一个模型都识别不出来**，报「均为付费模型，已全部排除」 | `FREE_MODELS` 白名单是按 Agnes 官方定价页写的模型 id，第三方模型名（`deepseek-chat`、`gpt-4o`…）全部不在名单内，被当成付费模型拦掉 |
+| 2 | `model-options` + `src/lib/models.ts` | 即使模型进了目录，前端下拉框里也**看不见** | 两层白名单过滤，同样的 Agnes 专属名单 |
+| 3 | `agnes.ts` 的 `poolFetch` | 请求**提前失败**，备份机制形同虚设 | 轮换在整池内进行，而模型名只在同一厂商内通用；跨厂商换 Key 会被上游以 400/404 拒绝，而这两类错误分类为「不可重试」，`poolFetch` 直接抛出、不再继续切 |
+
+**结论**：换 Key 的前提是「换个凭证，请求还能被理解」。同厂商内模型 id 通用，
+跨厂商完全不成立 —— 所以轮换必须锁死在厂商边界内。
+
+### 9.3 修复设计
+
+以 **`api_base` 作为厂商标识**（同一厂商的所有账号共享模型 id）：
+
+```
+用户选中模型
+   ↓
+vendorOfModel(model_id)   读 model_catalog.provider_id → api_providers.api_base
+   ↓
+pickVendorPool(池, api_base)   只取该厂商的 Key，冷却中的排后
+   ↓
+poolFetch 在该厂商内轮换 → 全被限流才进入 withUpstreamRetry 退避排队
+```
+
+关键改动：
+
+| 文件 | 变更 |
+|---|---|
+| `_shared/modality.ts` | 新增 `isAgnesBase()`（含防域名伪装）；新增 `inferModalityOrNull()` 区分「猜不出」与「真的是文本」；修复 `prettyName()` 硬编码 `Agnes ` 前缀；新增 `isNonGenerationModel()` 过滤 embedding/whisper/rerank |
+| `_shared/providers.ts` | 新增 `pickVendorPool()`、`vendorList()`、`vendorOfModel()`（60s 缓存，随 `invalidateProviderCache` 失效） |
+| `_shared/agnes.ts` | `poolFetch` 增加 `apiBase` 参数；四个调用方先解析厂商再请求 |
+| `admin-providers` | 白名单改为仅当 `isAgnesBase(base)` 时生效；模态判定在「命名推断失败」时对第三方厂商回退到用户所选标签页 |
+| `model-options` | 同样按厂商过滤；新增 `is_agnes` 字段供前端判断 |
+| 前端 `Models.tsx` | 号池面板显示厂商主机名（第三方用靛蓝色标识）；多厂商时提示轮换边界；说明可填任意 OpenAI 兼容地址 |
+
+### 9.4 行为对照
+
+| 场景 | 修复前 | 修复后 |
+|---|---|---|
+| Agnes 多个账号互为备份 | 正常轮换 | **完全不变**（同 api_base 同组） |
+| 第三方多个账号互为备份 | 正常轮换 | 正常轮换（各自同组） |
+| Agnes + 第三方并存 | 跨厂商切换 → 400/404 提前失败 | 各成一池、互不切换；按模型归属自动选路 |
+| Agnes 单厂商 + 付费模型 | 被白名单过滤 | **完全不变** |
+| 第三方模型名 | 被当付费模型拦掉 | 放行（不做 Agnes 白名单过滤） |
+
+### 9.5 验证记录
+
+| 验证项 | 结果 |
+|---|---|
+| `deno check` 8 个函数 | 8/8 exit 0 |
+| 厂商识别（含域名伪装防护） | 9/9 通过 |
+| 轮换范围锁定 | 6/6 通过 |
+| 模态推断与品牌前缀 | 7/7 通过 |
+| 服务型模型过滤 | 6/6 通过 |
+| **合计** | **32/32 通过** |
+| Agnes 配置回归（模型列表、默认模型、付费过滤） | 与修复前完全一致 |
+
+### 9.6 本次部署版本
+
+| 函数 | 版本 |
+|---|---|
+| `admin-providers` | **v10** |
+| `chat` | **v18** |
+| `image` | **v18** |
+| `polish` | **v16** |
+| `translate` | **v15** |
+| `video-create` | **v22** |
+| `video-status` | **v18** |
+| `model-options` | **v3** |
+
+### 9.7 使用方式
+
+1. 后台 →「模型与 API」→ 选模态（文本 / 图片 / 视频）标签页
+2. 点「添加到号池」，填 **API Key** 与 **接口地址**（Base URL）
+   - Agnes：点预设按钮，或手填 `https://api.agnes-ai.cn/v1`
+   - 第三方：直接填该平台的 OpenAI 兼容地址，如 `https://api.deepseek.com/v1`
+3. 点「保存并识别模型」，系统自动拉取该平台的 `/v1/models` 并写入目录
+4. 用「上移 / 下移」调整顺位 —— **只在同一厂商内比较才有意义**
+5. 前端用户在下拉框中看到的是所有厂商的模型汇总，选中后自动用对应厂商的 Key
+
+**注意事项**：
+- 第三方平台需兼容 OpenAI 格式（`/chat/completions`、`/images/generations`）
+- 视频查询端点 `/agnesapi` 是 Agnes 专有的，第三方视频模型无法查询进度
+- 不同厂商之间**不互为备份**：一家挂了不会自动切到另一家
