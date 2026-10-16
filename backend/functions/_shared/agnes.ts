@@ -11,7 +11,7 @@
  *    国际站 https://apihub.agnes-ai.com/v1 不认这把 Key（实测返回 401）。
  *    两站的 Key 不通用，切换域名需同时换 Key。
  */
-import { resolveProvider, resolveProviderPool, type ResolvedProvider } from './providers.ts';
+import { resolveProvider, resolveProviderPool, pickVendorPool, vendorOfModel, type ResolvedProvider } from './providers.ts';
 import {
   normalizeVideoSize,
   normalizeVideoSeconds,
@@ -60,29 +60,42 @@ async function headers(type: Modality): Promise<{ h: Record<string, string>; bas
 }
 
 /**
- * 号池请求 —— 在同一模态的多把 Key 之间轮换。
+ * 号池请求 —— 在同一厂商的多把 Key 之间轮换。
  *
  * 【轮换策略：限流才切】
  *   第 1 次用「主号」；若返回限流/过载类错误，立刻改用「备用号」重发，
  *   而不是原地等待。这样多把 Key 直接把可用容量翻倍。
- *   只有当**号池里所有 Key 都被限流**时，才把错误抛给外层
+ *   只有当**该厂商的所有 Key 都被限流**时，才把错误抛给外层
  *   withUpstreamRetry 进入指数退避排队。
  *
  * 为什么不用"每次随机选一把"：那会让本可成功的第一个 Key 白白消耗额度，
  * 且两把可能同时被限流。按优先级用 + 限流才切，最省且确定性好。
  *
+ * 【为什么必须限定厂商】
+ *   换 Key 的前提是「换个凭证，请求还被理解」。同一个 api_base 下的多把 Key
+ *   共享同一套模型 id，换 Key 后上游照样认识这个模型；跨厂商则完全不成立
+ *   （Agnes 的 agnes-3.0-flash 第三方不认识，第三方的 deepseek-chat Agnes 也不认识）。
+ *   而 400/404 属于不可重试错误，本函数会直接抛出、不会继续切 —— 所以不同
+ *   厂商的 Key 一旦混进同一条换血链，非但备份不了，还会让请求提前失败。
+ *   因此这里用 apiBase 把轮换范围锁死在同一厂商内。
+ *
  * @param type     模态
  * @param path     相对路径，如 '/videos'
  * @param init     请求初始化（headers/body/method），Authorization 由本函数注入
  * @param parse    成功时把 Response 解析成 T
+ * @param apiBase  限定厂商（来自模型归属）；不传则用整池（旧行为，向后兼容）
  */
 async function poolFetch<T>(
   type: Modality,
   path: string,
   init: RequestInit,
   parse: (r: Response) => Promise<T>,
+  apiBase?: string | null,
 ): Promise<T> {
-  const pool = await resolveProviderPool(type);
+  const full = await resolveProviderPool(type);
+  if (!full.length) throw new Error(`「${type}」模态还没有配置 API Key，请到后台「模型与 API」中填写`);
+
+  const pool = pickVendorPool(full, apiBase);
   if (!pool.length) throw new Error(`「${type}」模态还没有配置 API Key，请到后台「模型与 API」中填写`);
 
   let lastLimited: UpstreamCallError | null = null;
@@ -100,7 +113,9 @@ async function poolFetch<T>(
     // 该 Key 被限流/过载：标记冷却 + 立刻切下一把（不等待）
     if (info.retryable) {
       markKeyLimited(p.providerId);
-      console.warn(`号池[${type}]「${p.label}」${info.kind}，切换下一个 Key（${i + 1}/${pool.length}）`);
+      console.warn(
+        `号池[${type}/${hostOf(p.apiBase)}]「${p.label}」${info.kind}，切换下一个 Key（${i + 1}/${pool.length}）`,
+      );
       lastLimited = err;
       continue;
     }
@@ -109,8 +124,17 @@ async function poolFetch<T>(
     throw err;
   }
 
-  // 号池全部 Key 都撞限流 —— 抛给外层 withUpstreamRetry 接管退避排队
+  // 该厂商所有 Key 都撞限流 —— 抛给外层 withUpstreamRetry 接管退避排队
   throw lastLimited ?? new Error('号池中没有可用的 Key');
+}
+
+/** 从 api_base 里取出主机名，仅用于日志可读性。 */
+function hostOf(apiBase: string): string {
+  try {
+    return new URL(apiBase).host;
+  } catch {
+    return apiBase;
+  }
 }
 
 /** 把号池里的 credential 注入 RequestInit。 */
@@ -295,6 +319,8 @@ function sleep(ms: number): Promise<void> {
 export async function chatText(prompt: string, model?: string): Promise<string> {
   if (MOCK) return `[MOCK] 这是针对「${prompt.slice(0, 30)}…」的示例回复。`;
   const useModel = await resolveModel('text', model);
+  // 该模型由哪个厂商提供 —— 决定用哪一组 Key 请求、以及在哪一组里轮换
+  const vend = await vendorOfModel(useModel);
 
   // 文本免费档 RPM 10，高峰期同样会撞限流 —— 号池轮换 + 退避重试。
   const res = await withUpstreamRetry(
@@ -310,6 +336,7 @@ export async function chatText(prompt: string, model?: string): Promise<string> 
           const j = await r.json();
           return String(j.choices?.[0]?.message?.content ?? '');
         },
+        vend,
       ),
     defaultRetryOptions('text'),
   );
@@ -330,6 +357,7 @@ export async function generateImage(opts: {
     return Array.from({ length: opts.count }, (_, i) => `https://placehold.co/1024x1024?text=agnes+${opts.resolution}+${i + 1}`);
   }
   const useModel = await resolveModel('image', opts.model);
+  const vend = await vendorOfModel(useModel);
 
   const urls: string[] = [];
   for (let i = 0; i < opts.count; i++) {
@@ -356,6 +384,7 @@ export async function generateImage(opts: {
             if (!u) throw new Error('Agnes image 返回缺少 url');
             return String(u);
           },
+          vend,
         ),
       defaultRetryOptions('image'),
     );
@@ -424,9 +453,10 @@ export async function createVideo(opts: {
   };
 
   // 【两级容错】
-  //   第 1 级 poolFetch：号池轮换 —— 主号撞限流立刻切备用号，不等待。
-  //   第 2 级 withUpstreamRetry：号池里所有 Key 都被限流时，
-  //          才进入指数退避排队（视频 RPM=1，基数 6s 起，覆盖 60s 窗口）。
+  //   第 1 级 poolFetch：号池轮换 —— 同厂商内主号撞限流立刻切备用号，不等待。
+  //   第 2 级 withUpstreamRetry：该厂商所有 Key 都被限流时，
+  //          才进入指数退避排队（视频 RPM=1，基数 8s 起，覆盖 60s 窗口）。
+  const vend = await vendorOfModel(useModel);
   const res = await withUpstreamRetry(
     async () =>
       poolFetch(
@@ -440,6 +470,7 @@ export async function createVideo(opts: {
           if (!id) throw new Error('Agnes video 返回缺少 video_id');
           return String(id);
         },
+        vend,
       ),
     { ...defaultRetryOptions('video'), ...retryOpts },
   );
@@ -467,7 +498,11 @@ export async function getVideo(
   // 官方推荐：video_id + model_name 一起传，三种模式都适用
   const qs = new URLSearchParams({ video_id: id, model_name: useModel }).toString();
 
-  const j = await poolFetch('video', `/agnesapi?${qs}`, { method: 'GET' }, async (r) => r.json());
+  // ⚠️ `/agnesapi` 是 Agnes 特有的查询端点，第三方厂商没有对应实现。
+  //    这里仍按模型归属把请求发给正确的厂商（凭证/地址不会串），但对第三方
+  //    视频模型来说该端点通常会 404 —— 属于上游能力差异，不是号池的问题。
+  const vend = await vendorOfModel(useModel);
+  const j = await poolFetch('video', `/agnesapi?${qs}`, { method: 'GET' }, async (r) => r.json(), vend);
 
   // 注意：internal_status / internal_progress 是内部字段，要以 status / progress 为准
   const progress =

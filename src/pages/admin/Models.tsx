@@ -34,7 +34,7 @@ const TABS: { type: Modality; icon: typeof Type; hint: string }[] = [
 
 /** 常用接入点。国内站与国际站的 Key 不通用，切换时记得同步换 Key。 */
 const BASE_PRESETS = [
-  { value: 'https://api.agnes-ai.cn/v1', label: '国内站 api.agnes-ai.cn（当前使用）' },
+  { value: 'https://api.agnes-ai.cn/v1', label: '国内站 api.agnes-ai.cn' },
   { value: 'https://api.agnes-ai.com/v1', label: '国际站 api.agnes-ai.com' },
 ]
 
@@ -372,6 +372,30 @@ export default function Models() {
     return { text: `第 ${i + 1} 顺位`, cls: 'bg-emerald-50 text-emerald-600' }
   }
 
+  /**
+   * 取 api_base 的主机名，用于在列表里标出「这把 Key 属于哪个厂商」。
+   *
+   * 为什么值得单独标出来：轮换只在**同一厂商**内发生（不同厂商的模型名
+   * 互不通用，换过去上游也不认识）。所以判断「哪几把 Key 互为备份」，
+   * 唯一依据就是厂商是否相同 —— 把主机名摆出来，这件事才看得见。
+   */
+  function vendorHost(apiBase: string): string {
+    try {
+      return new URL(apiBase).host
+    } catch {
+      return apiBase || '未知地址'
+    }
+  }
+
+  /** 是否 Agnes 官方（决定用哪种颜色标识）。 */
+  function isAgnesVendor(apiBase: string): boolean {
+    const h = vendorHost(apiBase).toLowerCase()
+    return h === 'agnes-ai.cn' || h.endsWith('.agnes-ai.cn') || h === 'agnes-ai.com' || h.endsWith('.agnes-ai.com')
+  }
+
+  /** 当前有多少个不同厂商 —— 多于一个时才值得在界面上解释轮换边界。 */
+  const vendorCount = useMemo(() => new Set(activePool.map((p) => p.api_base)).size, [activePool])
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
@@ -437,10 +461,23 @@ export default function Models() {
                 {MODALITY_LABEL[tab]} 号池
               </h2>
               <p className="text-[11px] text-gray-400">
-                按顺序轮换 · 某把 Key 被限流时自动切下一把 · {activePool.length} 把在用
+                同厂商内按顺序轮换 · 某把 Key 被限流时自动切下一把 · {activePool.length} 把在用
               </p>
             </div>
           </div>
+
+          {/* 多厂商时的轮换边界说明：只在真的配了 ≥2 家时才出现，避免平时打扰 */}
+          {vendorCount > 1 && (
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-2.5">
+              <p className="text-[11px] font-medium text-indigo-700">
+                当前有 {vendorCount} 个厂商，轮换只在同一厂商内进行
+              </p>
+              <p className="mt-0.5 text-[10px] leading-relaxed text-indigo-500">
+                每家平台的模型名互不通用，跨厂商换 Key 会被对方拒绝，所以不同厂商的 Key 各管各的、
+                互不切换。前端选了哪个模型，就自动用提供该模型的那家厂商的 Key。
+              </p>
+            </div>
+          )}
 
           {/* Key 列表 */}
           {pool.length === 0 ? (
@@ -478,7 +515,17 @@ export default function Models() {
                         <div className="mt-1 truncate font-mono text-[11px] text-gray-500">
                           {p.has_key ? p.api_key_masked : '（尚未填写 Key）'}
                         </div>
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-gray-400">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-gray-400">
+                          <span
+                            className={`rounded px-1 py-px font-mono ${
+                              isAgnesVendor(p.api_base)
+                                ? 'bg-gray-100 text-gray-500'
+                                : 'bg-indigo-50 text-indigo-600'
+                            }`}
+                            title={`该 Key 的接口地址：${p.api_base}`}
+                          >
+                            {vendorHost(p.api_base)}
+                          </span>
                           <span>优先级 {p.priority ?? 100}</span>
                           <span>模型 {p.model_count} 个</span>
                           {p.last_used_at && (
@@ -663,6 +710,11 @@ export default function Models() {
                     </button>
                   ))}
                 </div>
+                <p className="mt-2 text-[10px] leading-relaxed text-gray-400">
+                  也可以直接填第三方的地址（任意兼容 OpenAI 格式的接口，如中转/聚合平台）。
+                  填完后点保存，系统会自动拉取该平台的模型列表。
+                  不同厂商的 Key 各成一池、互不切换，前端选中哪个模型就用哪家的 Key。
+                </p>
               </div>
 
               <button

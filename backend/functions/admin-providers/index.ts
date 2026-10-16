@@ -21,7 +21,9 @@ import { json, preflight } from '../_shared/cors.ts';
 import { sb } from '../_shared/supabase.ts';
 import { HttpError, requireAdmin } from '../_shared/auth.ts';
 import {
-  inferModality,
+  inferModalityOrNull,
+  isNonGenerationModel,
+  isAgnesBase,
   prettyName,
   isModality,
   isFreeModel,
@@ -384,31 +386,57 @@ async function discoverAndStore(
     : new Map<string, ProbeResult>();
 
   let verified = 0;
+  const useWhitelist = isAgnesBase(base);
+
   const judged = listed.map((m) => {
     const hint = isModality(m.hint) ? m.hint : undefined;
     const pr = probes.get(m.id);
     const usable = pr && pr.source === 'ability';
     if (usable) verified++;
-    // 优先级：上游显式字段 > 能力探测（权威）> 命名推断
-    const modality = hint ?? (usable ? pr!.modality : inferModality(m.id));
-    return { ...m, modality, source: hint ? 'field' : usable ? 'ability' : 'name' };
+
+    // 判定优先级：上游显式字段 > 能力探测（权威）> 命名规则 > 标签页兜底
+    //
+    // 最后那层「标签页兜底」是给第三方厂商准备的：OpenAI / DeepSeek 这类
+    // 平台的模型名（gpt-4o、deepseek-chat）不符合 Agnes 命名习惯，
+    // inferModalityOrNull 会返回 null。此时若照旧兜底成 text，用户在
+    // 「图片」标签页下添加第三方 Key 就会被判成「没有图片模型」而整批拒绝。
+    // 用户是在明确选定的标签页下加 Key 的，认不出来时信任这个选择更合理。
+    // Agnes 侧仍走原来的 text 兜底，行为完全不变。
+    const byName = inferModalityOrNull(m.id);
+    const modality = hint ?? (usable ? pr!.modality : (byName ?? (useWhitelist ? 'text' : type)));
+
+    return { ...m, modality, source: hint ? 'field' : usable ? 'ability' : byName ? 'name' : 'tab' };
   });
 
-  // ★ 类型隔离闸门 + 免费白名单闸门
-  //   先按模态筛，再用官方定价页的免费白名单挡掉付费模型（如 agnes-2.5-pro 系列、
-  //   agnes-video-2.5），避免把「能返回 200 但实际在烧代金券」的付费模型写进目录。
-  const rows = judged.filter((m) => m.modality === type && isFreeModel(m.id, type));
-  const skipped = judged
-    .filter((m) => m.modality !== type || !isFreeModel(m.id, m.modality))
+  // 服务型模型（embedding / whisper / rerank…）不能用于生成，直接丢弃，
+  // 不放进「已跳过」提示里干扰阅读。
+  const generative = judged.filter((m) => !isNonGenerationModel(m.id));
+
+  // ★ 类型隔离闸门 + 免费白名单闸门（白名单只对 Agnes 生效）
+  //   1. 先按模态筛：只有和当前 tab 同类的模型才留下；
+  //   2. 再用免费白名单挡掉付费模型（如 agnes-2.5-pro 系列、agnes-video-2.5），
+  //      避免把「能返回 200 但实际在烧代金券」的付费模型写进目录。
+  //
+  //   ⚠️ 白名单 / 黑名单里的模型 id 全部来自 Agnes 官方定价页，**只对 Agnes 成立**。
+  //      接入第三方（OpenAI / DeepSeek / 中转平台）时若继续套用，第三方模型会
+  //      被整体误判为「付费模型」而全部拦掉 —— 表现就是 Key 存进去了、
+  //      却一个模型都识别不出来。所以这里先判断厂商，非 Agnes 不做白名单过滤。
+  const isAllowed = (id: string, m: Modality) => !useWhitelist || isFreeModel(id, m);
+
+  const rows = generative.filter((m) => m.modality === type && isAllowed(m.id, type));
+  const skipped = generative
+    .filter((m) => m.modality !== type || !isAllowed(m.id, m.modality))
     .map((m) => ({
       model_id: m.id,
       modality: m.modality,
-      source: !isFreeModel(m.id, m.modality) ? 'paid' : m.source,
+      source: !isAllowed(m.id, m.modality) ? 'paid' : m.source,
     }));
 
   if (rows.length === 0) {
-    const dist = summarize(judged.map((m) => m.modality));
-    const paidCount = judged.filter((m) => m.modality === type && !isFreeModel(m.id, type)).length;
+    const dist = summarize(generative.map((m) => m.modality));
+    const paidCount = useWhitelist
+      ? generative.filter((m) => m.modality === type && !isFreeModel(m.id, type)).length
+      : 0;
     throw new Error(
       paidCount > 0
         ? `上游该模态的 ${paidCount} 个模型均为付费模型（不在免费白名单内），已全部排除。` +

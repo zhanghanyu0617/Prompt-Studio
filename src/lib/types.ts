@@ -92,6 +92,16 @@ export interface PublicModel {
   model_id: string
   display_name: string
   is_default: boolean
+  /**
+   * 该模型是否由 Agnes 官方提供。
+   *
+   * 用途：免费白名单（FREE_MODEL_IDS）是按 Agnes 官方定价页整理的，
+   * **只对 Agnes 成立**。第三方厂商的模型（deepseek-chat、gpt-4o…）
+   * 不能拿这份白名单去卡，否则用户在后台配好了 Key 却在页面上选不到模型。
+   *
+   * 未标记（undefined）时按 Agnes 处理，保证历史数据行为不变。
+   */
+  is_agnes?: boolean
 }
 
 export const MODALITY_LABEL: Record<Modality, string> = {

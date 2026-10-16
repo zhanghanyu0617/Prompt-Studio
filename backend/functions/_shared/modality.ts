@@ -64,13 +64,44 @@ const PREFIX_RULES: { re: RegExp; type: Modality }[] = [
  */
 export function inferModality(modelId: string, hint?: unknown): Modality {
   if (isModality(hint)) return hint;
+  // 未命中任何规则的一律归为文本，避免污染图片 / 视频列表
+  return inferModalityOrNull(modelId) ?? 'text';
+}
 
+/**
+ * 按命名规则推断模态，**没有任何特征命中时返回 null**。
+ *
+ * 与 inferModality 的区别：后者兜底为 'text'，会把「猜不出」和「真的是文本」
+ * 混为一谈。接入第三方厂商时这个区别很关键 —— 第三方模型名（deepseek-chat、
+ * gpt-4o…）一个都不符合 Agnes 命名习惯，若一律兜底成 text，用户在「图片」
+ * 标签页下添加第三方 Key 就会被判成「一个图片模型都没有」而整批被拒。
+ * 有了 null，调用方就能区分「确定不是」和「认不出来」，对后者改用用户
+ * 明确选择的标签页作为依据。
+ */
+export function inferModalityOrNull(modelId: string): Modality | null {
   const id = String(modelId ?? '').trim();
   for (const rule of PREFIX_RULES) {
     if (rule.re.test(id)) return rule.type;
   }
-  // 未命中任何规则的一律归为文本，避免污染图片 / 视频列表
-  return 'text';
+  return null;
+}
+
+/**
+ * 非生成类模型的命名特征（向量、语音、审核、重排等）。
+ *
+ * 第三方平台的 /v1/models 往往会把这些服务型模型一并列出，它们不能用于
+ * 生成任务，混进下拉框只会让用户选中后报错。命中即排除。
+ *
+ * 写法要点：前缀必须落在**词首或分隔符之后**（`(^|[-_/])`），避免误伤
+ * 正常模型名（例如 dall-e-3 不该因为含 "e" 之类被误判）；关键词后允许接
+ * 任意词尾（`\w*`），这样 embedding/embeddings、rerank/reranker 都能覆盖。
+ */
+const NON_GENERATION_RE =
+  /(^|[-_/])(embed|whisper|tts|moderation|rerank|transcribe)\w*/i;
+
+/** 该模型是否属于「不能用于生成」的服务型模型。 */
+export function isNonGenerationModel(modelId: string): boolean {
+  return NON_GENERATION_RE.test(String(modelId ?? '').trim());
 }
 
 /**
@@ -96,7 +127,12 @@ export function isModelOfModality(modelId: string, expected: Modality): boolean 
 export function prettyName(modelId: string): string {
   const id = String(modelId ?? '').trim();
   if (!id) return '';
-  const tail = id.replace(/^agnes[-_]?/i, '');
+  // ⚠️ 品牌前缀只在名字确实以 agnes 开头时才加。
+  //    旧实现无条件拼 `Agnes ${pretty}`，导致接入第三方厂商后
+  //    `deepseek-chat` 会被显示成「Agnes Deepseek Chat」—— 等于给别人的模型
+  //    贴上了 Agnes 的牌子。非 Agnes 模型直接美化原名即可。
+  const isAgnes = /^agnes[-_]?/i.test(id);
+  const tail = isAgnes ? id.replace(/^agnes[-_]?/i, '') : id;
   const parts = tail.split(/[-_]/).filter(Boolean);
   const pretty = parts
     .map((p) => {
@@ -104,6 +140,7 @@ export function prettyName(modelId: string): string {
       return p.charAt(0).toUpperCase() + p.slice(1);
     })
     .join(' ');
+  if (!isAgnes) return pretty || id;
   return `Agnes ${pretty}`.trim();
 }
 
@@ -192,6 +229,39 @@ export const API_BASE_OPTIONS = [
   { value: 'https://api.agnes-ai.cn/v1', label: '国内站 api.agnes-ai.cn' },
   { value: 'https://apihub.agnes-ai.com/v1', label: '国际站 apihub.agnes-ai.com' },
 ];
+
+// ============================================================================
+//  厂商判定 —— 区分「Agnes 官方」与「第三方接入」
+//
+//  为什么必须区分：下面这几条规则都**只对 Agnes 成立**，
+//    1. FREE_MODELS 免费白名单（按 Agnes 官方定价页整理，别人家没有这些模型名）；
+//    2. PAID_MODELS 付费黑名单（同样是 Agnes 专属的模型 id）；
+//    3. 模型命名前缀规则 inferModality（agnes-xxx / xxx-image 等）；
+//    4. 号池轮换：模型名只在**同一厂商**内通用，跨厂商切换必然 400/404。
+//
+//  接入第三方（如 OpenAI、DeepSeek、中转聚合平台）时，这些规则若继续无差别
+//  套用，会把第三方模型全部当成「付费模型」拦掉 —— 于是 Key 存进去了却一个
+//  模型都识别不出来。所以凡是用到上述规则的地方，都先问一句 isAgnesBase()。
+// ============================================================================
+
+/**
+ * 判断 api_base 是否属于 Agnes 官方域名。
+ *
+ * 只匹配 Agnes 自己的域名后缀，避免把「名字里带 agnes 的第三方中转站」误判为官方；
+ * 也避免用裸子串匹配导致 `evil-agnes-ai.cn.attacker.com` 这类地址被放过。
+ */
+export function isAgnesBase(apiBase: string): boolean {
+  const raw = String(apiBase ?? '').trim();
+  if (!raw) return false;
+  let host = raw;
+  try {
+    host = new URL(raw.includes('://') ? raw : `https://${raw}`).hostname;
+  } catch {
+    // 非法 URL：退化为按整串匹配下面两个官方后缀
+  }
+  const h = host.toLowerCase().replace(/\.$/, '');
+  return h === 'agnes-ai.cn' || h.endsWith('.agnes-ai.cn') || h === 'agnes-ai.com' || h.endsWith('.agnes-ai.com');
+}
 
 /**
  * 视频时长归一化。

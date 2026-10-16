@@ -35,6 +35,10 @@ const FREE_MODEL_IDS: Record<Modality, Set<string>> = {
  * 再叠加免费白名单：付费模型（agnes-2.5-pro 系列、agnes-video-2.5）
  * 即使后台误开，也会在这里被过滤掉，绝不进入下拉框。
  *
+ * ⚠️ 白名单只对 Agnes 官方模型生效。第三方厂商的模型（deepseek-chat、
+ *    gpt-4o…）不在 Agnes 的定价体系里，用这份名单去卡会导致「后台配好了
+ *    Key，页面上却一个模型都选不到」。所以先看 is_agnes 标记。
+ *
  * 失败时回退到内置列表，保证界面始终可用。
  */
 export async function loadModels(type: Modality, force = false): Promise<LoadedModels> {
@@ -45,15 +49,19 @@ export async function loadModels(type: Modality, force = false): Promise<LoadedM
 
   const allowed = FREE_MODEL_IDS[type]
 
+  // 第三方模型放行；Agnes 模型（含未标记的历史数据）必须落在白名单内
+  const passWhitelist = (m: PublicModel) => m.is_agnes === false || allowed.has(m.model_id)
+
   try {
     const r = await invokeGet<{ models: PublicModel[]; default_model: string | null }>('model-options', { type })
-    // ① 模态隔离；② 免费白名单过滤
-    const models = (r.models ?? []).filter((m) => m.type === type && allowed.has(m.model_id))
+    // ① 模态隔离；② 免费白名单过滤（仅 Agnes）
+    const models = (r.models ?? []).filter((m) => m.type === type && passWhitelist(m))
     if (models.length === 0) throw new Error('后台尚未为该类型配置可用模型')
 
     let def = r.default_model ?? models.find((m) => m.is_default)?.model_id ?? ''
-    // 默认模型也必须落在免费白名单里，否则退回第一个免费模型
-    if (!allowed.has(def)) def = models[0].model_id
+    // 默认模型也必须通过同样的过滤，否则退回第一个可用模型
+    const defModel = models.find((m) => m.model_id === def)
+    if (!defModel || !passWhitelist(defModel)) def = models[0].model_id
 
     const data: LoadedModels = {
       models,
