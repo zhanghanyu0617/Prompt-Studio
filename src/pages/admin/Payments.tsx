@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { invokeGet } from '../../lib/api'
+import { AlertTriangle, CheckCircle2, CreditCard, Loader2, RefreshCw, Save, XCircle } from 'lucide-react'
+import { invokeGet, invokeHttp } from '../../lib/api'
 
 interface Payment {
   id: string
@@ -12,6 +13,22 @@ interface Payment {
   created_at: string
 }
 
+/** 网关连通性诊断结果（后端 payment-config 返回） */
+interface Probe {
+  level: 'ok' | 'warn' | 'error'
+  summary: string
+  detail: string
+  http_status?: number
+  elapsed_ms?: number
+  body_head?: string
+}
+
+interface ConfigItem {
+  value: string
+  is_set: boolean
+}
+type ConfigMap = Record<string, ConfigItem>
+
 const STATUS = [
   { key: 'all', label: '全部' },
   { key: 'pending', label: '待支付' },
@@ -19,21 +36,160 @@ const STATUS = [
   { key: 'failed', label: '失败' },
 ]
 
+/**
+ * 支付网关配置项。
+ *
+ * 之所以做成可编辑的表单而不是写死在代码里：支付网关是会换的（停运、
+ * 跑路、换域名都常见），换一次就不该再走「改代码 → 提交 → 等构建」这一趟。
+ */
+const FIELDS: {
+  key: string
+  label: string
+  hint: string
+  placeholder: string
+  secret?: boolean
+}[] = [
+  {
+    key: 'PAY_MAPI_URL',
+    label: '接口地址',
+    hint: '网关的下单接口，通常形如 https://xxx.com/mapi.php',
+    placeholder: 'https://…/mapi.php',
+  },
+  {
+    key: 'PAY_MERCHANT_ID',
+    label: '商户号 PID',
+    hint: '网关后台给你的商户编号',
+    placeholder: '例如 1001',
+  },
+  {
+    key: 'PAY_MERCHANT_KEY',
+    label: '商户密钥',
+    hint: '留空表示不修改，已配置的密钥不会回填明文',
+    placeholder: '不修改则留空',
+    secret: true,
+  },
+  {
+    key: 'PUBLIC_SITE_URL',
+    label: '站点地址',
+    hint: '支付完成后的回跳地址',
+    placeholder: 'https://你的域名',
+  },
+]
+
+function ProbeBadge({ probe }: { probe: Probe | null }) {
+  if (!probe) return null
+  const map = {
+    ok: { Icon: CheckCircle2, cls: 'bg-emerald-50 text-emerald-600', text: '网关正常' },
+    warn: { Icon: AlertTriangle, cls: 'bg-amber-50 text-amber-600', text: '需要注意' },
+    error: { Icon: XCircle, cls: 'bg-red-50 text-red-600', text: '网关异常' },
+  } as const
+  const { Icon, cls, text } = map[probe.level]
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium ${cls}`}>
+      <Icon className="h-3.5 w-3.5" />
+      {text}
+    </span>
+  )
+}
+
 export default function Payments() {
   const [payments, setPayments] = useState<Payment[]>([])
   const [status, setStatus] = useState('all')
   const [error, setError] = useState('')
 
+  // —— 支付网关配置 ——
+  const [config, setConfig] = useState<ConfigMap>({})
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [probe, setProbe] = useState<Probe | null>(null)
+  const [loadingCfg, setLoadingCfg] = useState(true)
+  const [testing, setTesting] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState('')
+
   useEffect(() => {
-    load(status)
+    loadPayments(status)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status])
 
-  async function load(s: string) {
+  useEffect(() => {
+    loadConfig()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function loadPayments(s: string) {
     try {
       const r = await invokeGet<{ payments: Payment[] }>('admin-payments', { status: s })
       setPayments(r.payments ?? [])
     } catch (e) {
       setError((e as Error).message)
+    }
+  }
+
+  async function loadConfig() {
+    setLoadingCfg(true)
+    setError('')
+    try {
+      const r = await invokeGet<{ config: ConfigMap; probe: Probe; suggested_site_url: string }>('payment-config')
+      setConfig(r.config ?? {})
+      setProbe(r.probe ?? null)
+      const d: Record<string, string> = {}
+      for (const f of FIELDS) {
+        // 密钥不回填：后端返回的是脱敏值，回填后再提交会把 **** 写成真密钥
+        d[f.key] = f.secret ? '' : (r.config?.[f.key]?.value ?? '')
+      }
+      if (!d.PUBLIC_SITE_URL && r.suggested_site_url) d.PUBLIC_SITE_URL = r.suggested_site_url
+      setDraft(d)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoadingCfg(false)
+    }
+  }
+
+  async function testConn() {
+    setTesting(true)
+    setError('')
+    setNotice('')
+    try {
+      const r = await invokeHttp<{ probe: Probe }>('payment-config', {
+        method: 'POST',
+        query: { action: 'test' },
+      })
+      setProbe(r.probe)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  async function save() {
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const body: Record<string, unknown> = {}
+      for (const f of FIELDS) {
+        const v = (draft[f.key] ?? '').trim()
+        if (f.secret && !v) continue // 留空 = 不改
+        body[f.key] = v
+      }
+      if (Object.keys(body).length === 0) {
+        setError('没有需要保存的改动')
+        return
+      }
+      const r = await invokeHttp<{ updated: string[]; probe: Probe }>('payment-config', {
+        method: 'PATCH',
+        body,
+      })
+      setProbe(r.probe ?? null)
+      // 重新拉一次配置，让「已配置」标记与脱敏后的密钥同步刷新
+      await loadConfig()
+      setNotice(`已保存 ${r.updated.length} 项配置，配置立即生效`)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -43,10 +199,116 @@ export default function Payments() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
     >
-      <h1 className="text-3xl font-bold tracking-tight text-gray-900">支付记录</h1>
-      <p className="mt-1 text-sm text-gray-500">查看所有支付流水</p>
+      <h1 className="text-3xl font-bold tracking-tight text-gray-900">订单与支付</h1>
+      <p className="mt-1 text-sm text-gray-500">配置支付网关，并查看所有支付流水</p>
 
-      <div className="mt-4 flex gap-2">
+      {/* ——— 支付网关配置 ——— */}
+      <div className="card mt-5 p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-900">
+              <CreditCard className="h-4 w-4 text-white" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold tracking-tight text-gray-900">支付网关</h2>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-gray-400">
+                换网关只需改下面的地址、商户号和密钥，保存即生效，无需改代码
+              </p>
+            </div>
+          </div>
+          <ProbeBadge probe={probe} />
+        </div>
+
+        {loadingCfg ? (
+          <div className="mt-4 flex items-center gap-2 text-xs text-gray-400">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> 正在读取配置并检测网关…
+          </div>
+        ) : (
+          <>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {FIELDS.map((f) => (
+                <div key={f.key}>
+                  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-gray-500">
+                    {f.label}
+                    {config[f.key]?.is_set && !f.secret && (
+                      <span className="rounded bg-emerald-50 px-1 text-[10px] text-emerald-600">已配置</span>
+                    )}
+                    {config[f.key]?.is_set && f.secret && (
+                      <span className="rounded bg-emerald-50 px-1 text-[10px] text-emerald-600">
+                        已配置 {config[f.key]?.value}
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    value={draft[f.key] ?? ''}
+                    onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
+                    placeholder={f.placeholder}
+                    className="input font-mono text-xs"
+                  />
+                  <p className="mt-1 text-[10px] leading-relaxed text-gray-400">{f.hint}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button onClick={save} disabled={saving || testing} className="btn-primary">
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                {saving ? '保存中…' : '保存配置'}
+              </button>
+              <button
+                onClick={testConn}
+                disabled={testing || saving}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-600 transition hover:border-gray-300 hover:text-gray-900 disabled:opacity-50"
+              >
+                {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                {testing ? '检测中…' : '测试连接'}
+              </button>
+            </div>
+
+            {notice && (
+              <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+                {notice}
+              </p>
+            )}
+
+            {probe && (
+              <div
+                className={`mt-3 rounded-lg border px-3 py-2.5 ${
+                  probe.level === 'ok'
+                    ? 'border-emerald-200 bg-emerald-50/60'
+                    : probe.level === 'warn'
+                      ? 'border-amber-200 bg-amber-50/60'
+                      : 'border-red-200 bg-red-50/60'
+                }`}
+              >
+                <p
+                  className={`text-xs font-medium ${
+                    probe.level === 'ok' ? 'text-emerald-700' : probe.level === 'warn' ? 'text-amber-700' : 'text-red-700'
+                  }`}
+                >
+                  {probe.summary}
+                  {typeof probe.http_status === 'number' && (
+                    <span className="ml-1.5 font-normal opacity-70">
+                      HTTP {probe.http_status}
+                      {typeof probe.elapsed_ms === 'number' ? ` · ${probe.elapsed_ms}ms` : ''}
+                    </span>
+                  )}
+                </p>
+                <p className="mt-1 text-[11px] leading-relaxed text-gray-500">{probe.detail}</p>
+                {probe.body_head && (
+                  <p className="mt-1.5 break-all rounded bg-white/70 px-2 py-1 font-mono text-[10px] text-gray-400">
+                    {probe.body_head}
+                  </p>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* ——— 支付流水 ——— */}
+      <h2 className="mt-7 text-sm font-semibold tracking-tight text-gray-900">支付流水</h2>
+      <div className="mt-3 flex gap-2">
         {STATUS.map((s) => (
           <button
             key={s.key}
@@ -60,9 +322,9 @@ export default function Payments() {
         ))}
       </div>
 
-      {error && <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>}
+      {error && <p className="mb-4 mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>}
 
-      <div className="card overflow-x-auto">
+      <div className="card mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-gray-200 text-left text-xs text-gray-400">

@@ -34,6 +34,7 @@ DEPS = {
     "admin-models": ["cors.ts", "supabase.ts", "auth.ts", "modality.ts"],
     "admin-providers": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "modality.ts", "providers.ts", "upstream-error.ts", "agnes.ts"],
     "payment-create": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "util.ts"],
+    "payment-config": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts"],
     "payment-notify": ["cors.ts", "supabase.ts", "secrets.ts", "util.ts"],
     "payment-status": ["cors.ts", "supabase.ts", "auth.ts"],
 }
@@ -50,6 +51,7 @@ VERIFY_JWT = {
     "admin-models": True,
     "admin-providers": True,
     "payment-create": True,
+    "payment-config": True,
     "payment-status": True,
 }
 

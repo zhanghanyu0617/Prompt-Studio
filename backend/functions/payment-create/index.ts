@@ -17,6 +17,21 @@ const PAID = new Set(['personal', 'creator', 'studio']);
 // 前端按钮会永远停留在「跳转中…」。
 const GATEWAY_TIMEOUT_MS = 15_000;
 
+/**
+ * 把网关返回的状态码翻译成「用户能看懂 + 管理员能照着修」的话。
+ *
+ * 之前统一报「支付网关异常（HTTP 405）」，用户不知道发生了什么，
+ * 管理员也不知道该改哪里 —— 实际上 405 几乎总是「接口地址填错」。
+ */
+function gatewayErrorMessage(status: number): string {
+  if (status === 405) return '支付网关该地址不接受下单请求（HTTP 405），请管理员在后台「订单与支付」中核对接口地址';
+  if (status === 404) return '支付网关接口不存在（HTTP 404），请管理员核对接口地址的路径';
+  if (status === 403) return '支付网关拒绝了请求（HTTP 403），可能设置了 IP 白名单，请联系网关方';
+  if (status === 401) return '支付网关认证失败（HTTP 401），请管理员核对商户号与密钥';
+  if (status >= 500) return `支付网关暂时故障（HTTP ${status}），请稍后再试`;
+  return `支付网关异常（HTTP ${status}），请稍后再试`;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return preflight();
   try {
@@ -54,10 +69,13 @@ Deno.serve(async (req) => {
 
     const pid = await getSecret('PAY_MERCHANT_ID');
     const key = await getSecret('PAY_MERCHANT_KEY');
-    const mapi = (await getSecret('PAY_MAPI_URL')) || 'https://pay.flwi.top/mapi.php';
+    // 不再兜底到某个固定网关：网关会换，写死的地址一旦停运，用户只会看到
+    // 一个莫名其妙的 405。没配就明确让管理员去填。
+    const mapi = await getSecret('PAY_MAPI_URL');
     const siteUrl = (await getSecret('PUBLIC_SITE_URL')) || '';
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
-    if (!pid || !key) throw new HttpError(500, '支付配置未就绪');
+    if (!pid || !key) throw new HttpError(500, '支付商户号或密钥未配置，请管理员在后台「订单与支付」中填写');
+    if (!mapi) throw new HttpError(500, '支付接口地址未配置，请管理员在后台「订单与支付」中填写');
 
     const clientip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || req.headers.get('x-real-ip') || '127.0.0.1';
 
@@ -89,11 +107,29 @@ Deno.serve(async (req) => {
     });
 
     if (!res.ok) {
-      // 例如 Cloudflare 522 表示支付网关源站已宕机
-      throw new HttpError(502, `支付网关异常（HTTP ${res.status}），请稍后再试`);
+      throw new HttpError(502, gatewayErrorMessage(res.status));
     }
 
-    const j = await res.json().catch(() => ({})) as Record<string, unknown>;
+    // 先取文本再解析：网关「假通」时（状态码 200 但返回一张 HTML 页面）
+    // 直接 res.json() 会静默失败成空对象，最后只报一句「支付下单失败」，
+    // 完全看不出是地址填错了。
+    const rawText = await res.text().catch(() => '');
+    let j: Record<string, unknown> = {};
+    try {
+      j = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      /* 非 JSON，走下面的兜底 */
+    }
+
+    if (!j || typeof j !== 'object' || Object.keys(j).length === 0) {
+      const head = rawText.replace(/\s+/g, ' ').trim().slice(0, 120);
+      throw new HttpError(
+        502,
+        '支付网关返回的不是接口数据（可能地址指向了网页），请管理员在后台「订单与支付」中检查接口地址' +
+          (head ? `｜原文：${head}` : ''),
+      );
+    }
+
     if (j.code !== 1) throw new HttpError(502, String(j.msg ?? '支付下单失败'));
 
     return json({
