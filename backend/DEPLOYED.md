@@ -460,3 +460,88 @@ poolFetch 在该厂商内轮换 → 全被限流才进入 withUpstreamRetry 退�
 - 第三方平台需兼容 OpenAI 格式（`/chat/completions`、`/images/generations`）
 - 视频查询端点 `/agnesapi` 是 Agnes 专有的，第三方视频模型无法查询进度
 - 不同厂商之间**不互为备份**：一家挂了不会自动切到另一家
+
+---
+
+## 十、同域反向代理（修复国内网络登录失败）
+
+### 10.1 现象
+
+登录页输入账号密码后提示 **`Failed to fetch`**，反复重试均如此；
+浏览器 Network 面板里那条 `POST /auth/v1/token` 是红色失败，**没有任何 HTTP 状态码**。
+
+### 10.2 根因
+
+`Failed to fetch` 是浏览器 **fetch 在传输层就失败了**，不是服务器返回的错误。
+拿不到状态码，说明请求根本没到服务器。
+
+前端原本直连：
+
+```
+https://afyeslpcmqyzajasxssh.supabase.co
+```
+
+该域名在部分网络（尤其国内移动网络）下无法直连 —— DNS 污染或连接被重置。
+于是登录、加载模型、读写数据**全线失败**，而用户只能看到一个毫无信息量的
+`Failed to fetch`。
+
+> 注意区分：这不是 Supabase 项目被暂停、也不是密钥过期。
+> 项目本身健康（服务端调用均可正常返回），失败发生在用户到服务器之间的链路上。
+
+### 10.3 修复思路
+
+站点本身跑在 Cloudflare Pages 上，用户能打开页面 → 说明**站点域名是通的**。
+因此把 Supabase 请求也搬到同一个域名下，由 Pages Function 转发：
+
+```
+浏览器 → https://prompt-studio-7fc.pages.dev/sb/auth/v1/token
+              ↓  Cloudflare Pages Function（同域，不被拦截）
+         https://afyeslpcmqyzajasxssh.supabase.co/auth/v1/token
+```
+
+同域请求还顺带免掉了跨域预检，比直连更快。
+
+### 10.4 实现
+
+| 文件 | 作用 |
+|---|---|
+| `functions/sb/[[path]].ts` | 代理本体。转发 `/sb/*` → 上游；保留 `Authorization`/`apikey` 等全部头，仅归一 `Origin`；透传请求体（含 Storage multipart 上传）；剥离 `content-encoding`/`content-length`/`transfer-encoding`；3xx 的 `Location` 改回同域；`/sb/__health` 供自检 |
+| `src/lib/supabase.ts` | 新增 `SUPABASE_URL`：生产用 `${location.origin}/sb`，开发直连上游 |
+| `src/lib/api.ts` | 三处手工拼 URL 与 Storage 地址统一改用 `SUPABASE_URL`；`publicStorageUrl()` 额外把历史 `supabase.co` 绝对地址改写为代理地址 |
+
+**为什么用 `location.origin` 而不是写死域名**：将来绑定自有域名时无需改代码。
+
+**为什么保留直连分支**：本地 `vite dev` 没有 Pages Function，强行走 `/sb` 会全挂。
+
+### 10.5 分两步上线（关键）
+
+直接切前端有风险：万一 Pages Function 没被部署（例如 wrangler 未识别
+`functions/` 目录），全站会立刻 404。因此分两次提交：
+
+1. **先只加代理**，部署后验证 `/sb/__health` 返回 200、`/sb/auth/v1/token`
+   能返回正常业务响应 —— 确认代理真实生效；
+2. **再切前端 baseURL**，部署。
+
+### 10.6 验证记录
+
+| 验证项 | 结果 |
+|---|---|
+| `/sb/__health` | 200，返回 `{ok:true, proxying:...}` |
+| `/sb/auth/v1/token`（错误密码） | 400 `invalid_credentials` —— 链路通，业务响应正常 |
+| `/sb/functions/v1/model-options` | 200，正常返回模型列表（含 `is_agnes` 标记） |
+| `/sb/rest/v1/...` | 200 |
+| **浏览器端到端**（Playwright 真实点击登录） | 请求 URL 为 `https://prompt-studio-7fc.pages.dev/sb/auth/v1/token`，**零失败请求**，页面提示「邮箱或密码错误」而非 `Failed to fetch` |
+| `index.html` 缓存头 | `max-age=0, must-revalidate` —— 刷新即拿新版本，无需清缓存 |
+
+### 10.7 排障提示
+
+以后再遇到 `Failed to fetch`，按这个顺序查：
+
+1. 打开 `https://<站点域名>/sb/__health`
+   - 返回 200 → 代理正常，问题在别处
+   - 404 → Pages Function 没部署成功（检查 `functions/` 是否被 wrangler 识别）
+   - 502 → 代理在，但上游不可达（Supabase 项目被暂停 / 上游故障）
+2. 看 Network 里失败请求的域名
+   - 是 `supabase.co` → 前端没走代理（旧缓存或构建变量没更新）
+   - 是本站域名 → 看 `/sb/__health` 的判断结果
+3. 若 `Failed to fetch` 变成「邮箱或密码错误」，说明**网络已通**，剩下的是账号问题
