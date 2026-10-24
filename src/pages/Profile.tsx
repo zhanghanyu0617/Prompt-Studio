@@ -56,6 +56,7 @@ const FALLBACK_CONTACT = '3766253251@qq.com'
 interface SiteConfig {
   payments_enabled: boolean
   contact_email: string
+  contact_qq: string | null
 }
 
 export default function Profile() {
@@ -70,7 +71,11 @@ export default function Profile() {
   // 待支付的套餐（点按钮后先弹支付方式选择，再下单）
   const [pendingPlan, setPendingPlan] = useState<{ key: string; name: string; price: number } | null>(null)
   // 在线支付是否开放 —— 由后台开关控制，关闭时点升级改为引导联系管理员
-  const [site, setSite] = useState<SiteConfig>({ payments_enabled: false, contact_email: FALLBACK_CONTACT })
+  const [site, setSite] = useState<SiteConfig>({
+    payments_enabled: false,
+    contact_email: FALLBACK_CONTACT,
+    contact_qq: null,
+  })
   const [contactPlan, setContactPlan] = useState<{ name: string; price: number } | null>(null)
 
   useEffect(() => {
@@ -88,10 +93,13 @@ export default function Profile() {
    */
   async function loadSiteConfig() {
     try {
-      const r = await invoke<{ payments_enabled?: boolean; contact_email?: string }>('site-config')
+      const r = await invoke<{ payments_enabled?: boolean; contact_email?: string; contact_qq?: string | null }>(
+        'site-config',
+      )
       setSite({
         payments_enabled: !!r.payments_enabled,
         contact_email: r.contact_email || FALLBACK_CONTACT,
+        contact_qq: r.contact_qq ?? null,
       })
     } catch {
       /* 静默：用默认值 */
@@ -311,7 +319,7 @@ export default function Profile() {
               </div>
               <div className="mt-3 flex items-baseline gap-1">
                 <span className="text-3xl font-bold text-gray-900">¥{p.price}</span>
-                <span className="text-xs text-gray-400">/ {p.desc}</span>
+                <span className="whitespace-nowrap text-xs text-gray-400">/ {p.desc}</span>
               </div>
               <ul className="mt-4 space-y-2">
                 {p.features.map((f) => (
@@ -405,6 +413,7 @@ export default function Profile() {
         planName={contactPlan?.name ?? ''}
         price={contactPlan?.price}
         email={site.contact_email}
+        qq={site.contact_qq}
         userEmail={profile?.email ?? undefined}
         onClose={() => setContactPlan(null)}
       />

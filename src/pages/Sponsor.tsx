@@ -10,15 +10,20 @@ export default function Sponsor() {
   const [paying, setPaying] = useState(false)
   const [error, setError] = useState('')
   const [qrInfo, setQrInfo] = useState<{ qrcode: string; name: string; money: number; orderId: string } | null>(null)
-  const [site, setSite] = useState({ payments_enabled: false, contact_email: FALLBACK_CONTACT })
+  const [site, setSite] = useState<{ payments_enabled: boolean; contact_email: string; contact_qq: string | null }>({
+    payments_enabled: false,
+    contact_email: FALLBACK_CONTACT,
+    contact_qq: null,
+  })
   const [contactOpen, setContactOpen] = useState(false)
 
   useEffect(() => {
-    invoke<{ payments_enabled?: boolean; contact_email?: string }>('site-config')
+    invoke<{ payments_enabled?: boolean; contact_email?: string; contact_qq?: string | null }>('site-config')
       .then((r) =>
         setSite({
           payments_enabled: !!r.payments_enabled,
           contact_email: r.contact_email || FALLBACK_CONTACT,
+          contact_qq: r.contact_qq ?? null,
         }),
       )
       .catch(() => {
@@ -190,6 +195,7 @@ export default function Sponsor() {
         planName="请作者喝杯奶茶"
         price={199}
         email={site.contact_email}
+        qq={site.contact_qq}
         onClose={() => setContactOpen(false)}
       />
     </motion.div>

@@ -10,6 +10,8 @@ interface Props {
   price?: number
   /** 管理员联系方式（由 site-config 下发，后台可改） */
   email: string
+  /** QQ 号（邮箱是 QQ 邮箱时下发），方便用户直接加好友 */
+  qq?: string | null
   /** 用户自己的注册邮箱，写进申请正文里，省得管理员再问一遍 */
   userEmail?: string
   onClose: () => void
@@ -44,7 +46,7 @@ async function copyText(text: string): Promise<boolean> {
  * 而应该明确知道下一步该做什么：加管理员 → 转账 → 报邮箱 → 人工开通。
  * 三件事都做成可一键复制/一键发信，尽量少让用户手打。
  */
-export default function ContactAdminModal({ open, planName, price, email, userEmail, onClose }: Props) {
+export default function ContactAdminModal({ open, planName, price, email, qq, userEmail, onClose }: Props) {
   const [copied, setCopied] = useState<'email' | 'apply' | null>(null)
 
   // 关闭后重置复制态，避免下次打开还显示「已复制」
@@ -157,7 +159,13 @@ export default function ContactAdminModal({ open, planName, price, email, userEm
         </div>
 
         <p className="mt-3 text-center text-[11px] leading-relaxed text-gray-400">
-          建议在邮件里写明你的注册邮箱，方便管理员核对账号
+          {qq ? (
+            <>
+              也可直接在 QQ 里搜索 <span className="font-mono text-gray-600">{qq}</span> 添加好友
+            </>
+          ) : (
+            '建议在邮件里写明你的注册邮箱，方便管理员核对账号'
+          )}
         </p>
       </motion.div>
     </motion.div>
