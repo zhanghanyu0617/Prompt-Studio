@@ -759,7 +759,7 @@ export default function Models() {
               />
               <span>
                 深度校验：让上游逐个确认真实类型
-                <span className="text-gray-400">（更准，但慢且耗额度；平时不用勾）</span>
+                <span className="text-gray-400">（更准，但慢且耗额度）</span>
               </span>
             </label>
           </div>
