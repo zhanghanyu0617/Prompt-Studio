@@ -69,6 +69,8 @@ export default function Models() {
 
   const [saving, setSaving] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  /** 同步时是否让上游逐个确认模型类型（原来的「深度校验」按钮，合并成同步的一个选项） */
+  const [deep, setDeep] = useState(false)
   const [loadingModels, setLoadingModels] = useState(false)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
@@ -193,7 +195,7 @@ export default function Models() {
       } else {
         const extra =
           r.upstream_total && r.skipped?.length
-            ? `（上游共 ${r.upstream_total} 个，其余 ${r.skipped.length} 个属于其它模态，已自动排除）`
+            ? `（上游共 ${r.upstream_total} 个，其余 ${r.skipped.length} 个未纳入：其它模态或付费）`
             : ''
         setNotice(
           `${isAdd ? '已加入号池' : '已更新'}，识别到 ${r.discovered ?? 0} 个「${MODALITY_LABEL[tab]}」模型${extra}`,
@@ -276,59 +278,46 @@ export default function Models() {
     }
   }
 
-  /** 手动重新同步上游模型列表（用号池里第一把可用的 Key） */
-  async function resync() {
-    setSyncing(true)
-    setError('')
-    setNotice('')
-    setSkipped([])
-    try {
-      const r = await invokeHttp<{ discovered: number; upstream_total: number; skipped: SkippedModel[] }>(
-        'admin-providers',
-        { method: 'POST', query: { action: 'sync', type: tab } },
-      )
-      clearModelCache(tab)
-      await loadProviders()
-      await loadModels(tab)
-      setSkipped(r.skipped ?? [])
-      setNotice(`同步完成，当前共 ${r.discovered} 个「${MODALITY_LABEL[tab]}」模型（上游总计 ${r.upstream_total} 个）`)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setSyncing(false)
-    }
-  }
-
   /**
-   * 深度校验：逐个问上游「这个模型到底属于哪类」。
-   * 比命名匹配更权威，但每个模型要发一次请求，会消耗上游额度，
-   * 所以单独做成按钮、由人显式触发。
+   * 重新同步上游模型列表（用号池里第一把可用的 Key）。
+   *
+   * 勾了「深度校验」就让上游逐个确认每个模型的真实类型：更权威，但每个模型
+   * 要发一次请求，慢且耗额度，所以默认关闭。两者是同一个动作的两种精度，
+   * 不必做成两个按钮 —— 之前并排放着反而让人以为功能重复。
    */
-  async function deepVerify() {
+  async function resync() {
+    if (syncing) return
     setSyncing(true)
     setError('')
     setNotice('')
     setSkipped([])
     try {
+      const query: Record<string, string> = { action: 'sync', type: tab }
+      if (deep) query.verify = '1'
       const r = await invokeHttp<{
         discovered: number
         upstream_total: number
         verified: number
         skipped: SkippedModel[]
-      }>('admin-providers', { method: 'POST', query: { action: 'sync', type: tab, verify: '1' } })
+      }>('admin-providers', { method: 'POST', query })
       clearModelCache(tab)
       await loadProviders()
       await loadModels(tab)
       setSkipped(r.skipped ?? [])
-      if (r.verified === 0) {
-        setError(
-          '校验未取到上游答复（通常是触发了 API 速率限制）。已按命名规则归类，结果不受影响，稍后可再试。',
-        )
+
+      if (deep) {
+        if (r.verified === 0) {
+          setError(
+            '上游没有确认任何模型的类型（通常是触发了速率限制）。已按命名规则归类，结果不受影响，稍后可再试。',
+          )
+        } else {
+          setNotice(
+            `同步完成：${r.verified}/${r.upstream_total} 个模型由上游确认类型，` +
+              `当前「${MODALITY_LABEL[tab]}」共 ${r.discovered} 个`,
+          )
+        }
       } else {
-        setNotice(
-          `深度校验完成：${r.verified}/${r.upstream_total} 个模型已由上游确认类型，` +
-            `当前「${MODALITY_LABEL[tab]}」共 ${r.discovered} 个`,
-        )
+        setNotice(`同步完成，当前共 ${r.discovered} 个「${MODALITY_LABEL[tab]}」模型（上游总计 ${r.upstream_total} 个）`)
       }
     } catch (e) {
       setError((e as Error).message)
@@ -395,6 +384,24 @@ export default function Models() {
 
   /** 当前有多少个不同厂商 —— 多于一个时才值得在界面上解释轮换边界。 */
   const vendorCount = useMemo(() => new Set(activePool.map((p) => p.api_base)).size, [activePool])
+
+  /**
+   * 「已排除」列表里其实混着两种原因，必须分开说：
+   *   1. 模态不符 —— 这个模型是别的类型，被归到对应 Tab 去了；
+   *   2. 付费模型 —— 类型是对的，但不在免费白名单里，加了会烧代金券。
+   *
+   * 以前两种情况都只显示模型自身的模态，于是视频 Tab 里会出现
+   * 「agnes-video-2.5 → 视频」这样自相矛盾的一行：明明标着「视频」，
+   * 却被算进「非视频模型已排除」。用户当然会问「视频模型你为什么删掉」。
+   */
+  const paidSkipped = skipped.filter((s) => s.modality === tab).length
+  const otherSkipped = skipped.length - paidSkipped
+  const skipSummary = [
+    otherSkipped > 0 ? `${otherSkipped} 个是其它模态，已归到对应 Tab` : '',
+    paidSkipped > 0 ? `${paidSkipped} 个是付费模型，免费额度不覆盖` : '',
+  ]
+    .filter(Boolean)
+    .join('；')
 
   return (
     <motion.div
@@ -728,25 +735,33 @@ export default function Models() {
             </div>
           )}
 
-          <div className="flex gap-2">
+          <div className="space-y-2">
             <button
               onClick={resync}
               disabled={syncing || activePool.length === 0}
-              className="btn-ghost flex-1"
-              title="按命名规则重新拉取上游模型列表（不消耗额外额度）"
+              className="btn-ghost w-full"
+              title="重新拉取上游模型列表，按命名规则归类（不消耗额外额度）"
             >
               <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-              同步模型
+              {syncing ? (deep ? '校验中…' : '同步中…') : '同步模型'}
             </button>
-            <button
-              onClick={deepVerify}
-              disabled={syncing || activePool.length === 0}
-              title="逐个询问上游确认每个模型的真实类型，更权威但会消耗上游额度"
-              className="btn-ghost flex-1"
+            <label
+              className={`flex cursor-pointer items-start gap-2 px-1 text-[11px] leading-relaxed ${
+                syncing ? 'cursor-not-allowed text-gray-300' : 'text-gray-500'
+              }`}
             >
-              <ShieldCheck className={`h-3.5 w-3.5 ${syncing ? 'animate-pulse' : ''}`} />
-              深度校验
-            </button>
+              <input
+                type="checkbox"
+                checked={deep}
+                onChange={(e) => setDeep(e.target.checked)}
+                disabled={syncing}
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-gray-900"
+              />
+              <span>
+                深度校验：让上游逐个确认真实类型
+                <span className="text-gray-400">（更准，但慢且耗额度；平时不用勾）</span>
+              </span>
+            </label>
           </div>
 
           <p className="flex items-start gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[11px] leading-relaxed text-gray-400">
@@ -761,17 +776,26 @@ export default function Models() {
             <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
               <p className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700">
                 <AlertCircle className="h-3.5 w-3.5" />
-                已自动排除 {skipped.length} 个非{MODALITY_LABEL[tab]}模型
+                本次未纳入 {skipped.length} 个模型
               </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-amber-600/90">{skipSummary}</p>
               <div className="mt-2 space-y-1">
-                {skipped.map((s) => (
-                  <div key={s.model_id} className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="truncate font-mono text-amber-800">{s.model_id}</span>
-                    <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-amber-600">
-                      {MODALITY_LABEL[s.modality]}
-                    </span>
-                  </div>
-                ))}
+                {skipped.map((s) => {
+                  // 模态和当前 Tab 一致却被排除，只可能是付费模型
+                  const isPaid = s.modality === tab
+                  return (
+                    <div key={s.model_id} className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate font-mono text-amber-800">{s.model_id}</span>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 ${
+                          isPaid ? 'bg-amber-100 font-medium text-amber-700' : 'bg-white text-gray-500'
+                        }`}
+                      >
+                        {isPaid ? '付费' : MODALITY_LABEL[s.modality]}
+                      </span>
+                    </div>
+                  )
+                })}
               </div>
             </div>
           )}
