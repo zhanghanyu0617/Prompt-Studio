@@ -49,6 +49,84 @@ interface ProbeResult {
 }
 
 /**
+ * 用彩虹易支付标准的 `api.php?act=query` 校验「商户号 + 密钥」是否匹配。
+ *
+ * 为什么优先用它：这个接口只查商户信息、**不会创建订单**，是最干净的验签
+ * 方式。而 mapi.php 要验签就必须走完整下单流程，会真的生成一笔待支付订单，
+ * 拿来做探针太脏。
+ *
+ * 不是所有网关都实现了 api.php，所以失败时返回 null 让调用方静默回退。
+ */
+async function verifyCredentials(
+  mapiUrl: string,
+  pid: string,
+  key: string,
+): Promise<ProbeResult | null> {
+  if (!mapiUrl || !pid || !key) return null;
+
+  let u: URL;
+  try {
+    u = new URL(mapiUrl.includes('://') ? mapiUrl : `https://${mapiUrl}`);
+  } catch {
+    return null;
+  }
+  // mapi.php → api.php（同一目录下）
+  u.pathname = u.pathname.replace(/\/[^/]*$/, '/api.php');
+  u.search = new URLSearchParams({ act: 'query', pid, key }).toString();
+
+  const started = Date.now();
+  try {
+    const r = await fetch(u.toString(), {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PromptStudio/1.0)' },
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+    if (!r.ok) return null;
+
+    const j = (await r.json().catch(() => null)) as { code?: number; msg?: string } | null;
+    if (!j || typeof j !== 'object' || j.code === undefined) return null;
+
+    const elapsed = Date.now() - started;
+    const msg = String(j.msg ?? '');
+
+    if (Number(j.code) === 1) {
+      return {
+        level: 'ok',
+        summary: '商户号与密钥均正确',
+        detail: '网关已确认这组凭证有效，可以正常下单。',
+        elapsed_ms: elapsed,
+      };
+    }
+    if (/密钥/.test(msg)) {
+      return {
+        level: 'error',
+        summary: '商户密钥错误',
+        detail:
+          '商户号是存在的，但这个密钥不被网关认可。常见原因：复制时漏了字符、' +
+          '密钥已被重置、或填成了 V2 的私钥。建议回商户后台重新复制 MD5 密钥（或重置后重填）。',
+        elapsed_ms: elapsed,
+      };
+    }
+    if (/不存在|无效/.test(msg)) {
+      return {
+        level: 'error',
+        summary: '商户号不存在',
+        detail: `网关查不到商户号 ${pid}，请核对 PID。`,
+        elapsed_ms: elapsed,
+      };
+    }
+    return {
+      level: 'warn',
+      summary: `网关返回：${msg || '未知状态'}`,
+      detail: '凭证校验未通过，请对照网关后台的参数核对。',
+      elapsed_ms: elapsed,
+    };
+  } catch {
+    // 该网关没有 api.php，或网络不通 —— 交给后面的连通性探测
+    return null;
+  }
+}
+
+/**
  * 探测网关连通性。
  *
  * 判定思路：不断言「一定配对了」，只判断「这个地址现在能不能正常对话」。
@@ -59,13 +137,17 @@ interface ProbeResult {
  *   - 404                    → 路径不存在
  *   - 403 / 401              → 被拦（IP 白名单、密钥不被认可）
  */
-async function probeGateway(mapiUrl: string, pid: string): Promise<ProbeResult> {
+async function probeGateway(mapiUrl: string, pid: string, key: string): Promise<ProbeResult> {
   if (!mapiUrl) {
     return { level: 'error', summary: '未配置接口地址', detail: '请先填写支付网关的下单接口地址（通常是 .../mapi.php）' };
   }
   if (!/^https?:\/\//i.test(mapiUrl)) {
     return { level: 'error', summary: '接口地址格式不对', detail: '地址必须以 http:// 或 https:// 开头' };
   }
+
+  // 能验凭证就先验凭证 —— 结论比「能不能连通」有用得多
+  const cred = await verifyCredentials(mapiUrl, pid, key);
+  if (cred) return cred;
 
   const started = Date.now();
   let res: Response;
@@ -210,7 +292,7 @@ Deno.serve(async (req) => {
         config: shown,
         suggested_site_url: siteUrl,
         // 只做一次轻量连通性探测，供页面首屏展示状态
-        probe: await probeGateway(values.PAY_MAPI_URL ?? '', values.PAY_MERCHANT_ID ?? ''),
+        probe: await probeGateway(values.PAY_MAPI_URL ?? '', values.PAY_MERCHANT_ID ?? '', values.PAY_MERCHANT_KEY ?? ''),
       });
     }
 
@@ -218,7 +300,8 @@ Deno.serve(async (req) => {
       if (url.searchParams.get('action') !== 'test') throw new HttpError(405, '不支持的操作');
       const pid = await getSecret('PAY_MERCHANT_ID');
       const mapi = await getSecret('PAY_MAPI_URL');
-      const probe = await probeGateway(mapi, pid);
+      const key = await getSecret('PAY_MERCHANT_KEY');
+      const probe = await probeGateway(mapi, pid, key);
       return json({ ok: true, probe });
     }
 
@@ -245,11 +328,12 @@ Deno.serve(async (req) => {
 
       const pid = updates.PAY_MERCHANT_ID ?? (await getSecret('PAY_MERCHANT_ID'));
       const mapi = updates.PAY_MAPI_URL ?? (await getSecret('PAY_MAPI_URL'));
+      const key = updates.PAY_MERCHANT_KEY ?? (await getSecret('PAY_MERCHANT_KEY'));
 
       return json({
         ok: true,
         updated: Object.keys(updates),
-        probe: await probeGateway(mapi, pid),
+        probe: await probeGateway(mapi, pid, key),
       });
     }
 
