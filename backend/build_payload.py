@@ -37,11 +37,14 @@ DEPS = {
     "payment-config": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts"],
     "payment-notify": ["cors.ts", "supabase.ts", "secrets.ts", "util.ts"],
     "payment-status": ["cors.ts", "supabase.ts", "auth.ts"],
+    "site-config": ["cors.ts", "supabase.ts", "secrets.ts"],
 }
 
 VERIFY_JWT = {
     "model-options": False,
     "payment-notify": False,
+    # 落地页/未登录也要读到联系方式，本函数只输出两个白名单字段
+    "site-config": False,
     "chat": True,
     "image": True,
     "polish": True,

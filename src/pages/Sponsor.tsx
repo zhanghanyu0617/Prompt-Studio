@@ -1,12 +1,30 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { X, Check, ArrowLeft } from 'lucide-react'
 import { invoke } from '../lib/api'
+import ContactAdminModal from '../components/ContactAdminModal'
+
+const FALLBACK_CONTACT = '3766253251@qq.com'
 
 export default function Sponsor() {
   const [paying, setPaying] = useState(false)
   const [error, setError] = useState('')
   const [qrInfo, setQrInfo] = useState<{ qrcode: string; name: string; money: number; orderId: string } | null>(null)
+  const [site, setSite] = useState({ payments_enabled: false, contact_email: FALLBACK_CONTACT })
+  const [contactOpen, setContactOpen] = useState(false)
+
+  useEffect(() => {
+    invoke<{ payments_enabled?: boolean; contact_email?: string }>('site-config')
+      .then((r) =>
+        setSite({
+          payments_enabled: !!r.payments_enabled,
+          contact_email: r.contact_email || FALLBACK_CONTACT,
+        }),
+      )
+      .catch(() => {
+        /* 读不到就用默认值：关闭支付 + 兜底邮箱 */
+      })
+  }, [])
 
   async function upgrade(plan: string) {
     if (paying) return
@@ -73,14 +91,28 @@ export default function Sponsor() {
             </p>
 
             <button
-              onClick={() => upgrade('sponsor')}
+              onClick={() => (site.payments_enabled ? upgrade('sponsor') : setContactOpen(true))}
               disabled={paying}
               className="btn-primary shine mt-6 px-10"
             >
-              {paying ? '跳转中…' : '请作者喝杯奶茶 ¥199'}
+              {paying ? '跳转中…' : site.payments_enabled ? '请作者喝杯奶茶 ¥199' : '联系管理员请奶茶 ¥199'}
             </button>
 
-            <p className="mt-3 text-[11px] text-gray-400">支付由易支付平台处理 · 付款成功后作者会收到你的心意 🥤</p>
+            <p className="mt-3 text-[11px] text-gray-400">
+              {site.payments_enabled ? (
+                '支付由易支付平台处理 · 付款成功后作者会收到你的心意 🥤'
+              ) : (
+                <>
+                  在线支付暂未开放 · 请联系{' '}
+                  <a
+                    href={`mailto:${site.contact_email}`}
+                    className="font-medium text-gray-600 underline decoration-gray-300 underline-offset-2 transition hover:text-gray-900"
+                  >
+                    {site.contact_email}
+                  </a>
+                </>
+              )}
+            </p>
           </div>
 
           <div className="mt-7 grid gap-4 border-t border-gray-200 pt-6 sm:grid-cols-2">
@@ -152,6 +184,14 @@ export default function Sponsor() {
           </motion.div>
         </motion.div>
       )}
+
+      <ContactAdminModal
+        open={contactOpen}
+        planName="请作者喝杯奶茶"
+        price={199}
+        email={site.contact_email}
+        onClose={() => setContactOpen(false)}
+      />
     </motion.div>
   )
 }

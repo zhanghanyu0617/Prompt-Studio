@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { AlertTriangle, CheckCircle2, CreditCard, Loader2, RefreshCw, Save, XCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CreditCard,
+  Loader2,
+  MailCheck,
+  RefreshCw,
+  Save,
+  Wallet,
+  XCircle,
+} from 'lucide-react'
 import { invokeGet, invokeHttp } from '../../lib/api'
 
 interface Payment {
@@ -106,6 +116,11 @@ export default function Payments() {
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
 
+  // —— 开通方式（在线支付开关 + 联系邮箱）——
+  const [payEnabled, setPayEnabled] = useState(false)
+  const [contactEmail, setContactEmail] = useState('3766253251@qq.com')
+  const [savingMode, setSavingMode] = useState(false)
+
   useEffect(() => {
     loadPayments(status)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -113,8 +128,20 @@ export default function Payments() {
 
   useEffect(() => {
     loadConfig()
+    loadSiteConfig()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  /** 读取「开通方式」（公开接口，管理员读到的和用户端一致）。 */
+  async function loadSiteConfig() {
+    try {
+      const s = await invokeGet<{ payments_enabled: boolean; contact_email: string }>('site-config')
+      setPayEnabled(!!s.payments_enabled)
+      if (s.contact_email) setContactEmail(s.contact_email)
+    } catch {
+      /* 读不到就保持默认：关闭支付 + 兜底邮箱 */
+    }
+  }
 
   async function loadPayments(s: string) {
     try {
@@ -178,11 +205,11 @@ export default function Payments() {
         setError('没有需要保存的改动')
         return
       }
-      const r = await invokeHttp<{ updated: string[]; probe: Probe }>('payment-config', {
+      const r = await invokeHttp<{ updated: string[]; probe: Probe | null }>('payment-config', {
         method: 'PATCH',
         body,
       })
-      setProbe(r.probe ?? null)
+      if (r.probe) setProbe(r.probe)
       // 重新拉一次配置，让「已配置」标记与脱敏后的密钥同步刷新
       await loadConfig()
       setNotice(`已保存 ${r.updated.length} 项配置，配置立即生效`)
@@ -190,6 +217,39 @@ export default function Payments() {
       setError((e as Error).message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  /** 保存「开通方式」：是否开放在线支付 + 联系邮箱。 */
+  async function saveMode() {
+    setSavingMode(true)
+    setError('')
+    setNotice('')
+    try {
+      const email = contactEmail.trim()
+      if (!email) {
+        setError('联系邮箱不能为空')
+        return
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setError('联系邮箱格式不对，请检查')
+        return
+      }
+      const r = await invokeHttp<{ updated: string[]; payments_enabled: boolean; contact_email: string }>(
+        'site-config',
+        { method: 'PATCH', body: { payments_enabled: payEnabled, contact_email: email } },
+      )
+      setPayEnabled(!!r.payments_enabled)
+      setContactEmail(r.contact_email || email)
+      setNotice(
+        r.payments_enabled
+          ? '已开放在线支付，用户端立即恢复下单流程'
+          : '已切换为「联系管理员开通」，用户端下单入口已关闭',
+      )
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSavingMode(false)
     }
   }
 
@@ -201,6 +261,97 @@ export default function Payments() {
     >
       <h1 className="text-3xl font-bold tracking-tight text-gray-900">订单与支付</h1>
       <p className="mt-1 text-sm text-gray-500">配置支付网关，并查看所有支付流水</p>
+
+      {/* ——— 开通方式 ——— */}
+      <div className="card mt-5 p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-900">
+              <Wallet className="h-4 w-4 text-white" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold tracking-tight text-gray-900">开通方式</h2>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-gray-400">
+                决定用户在「我的」页面点升级时看到什么 —— 下单二维码，还是联系你的方式
+              </p>
+            </div>
+          </div>
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+              payEnabled ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
+            }`}
+          >
+            {payEnabled ? <CreditCard className="h-3.5 w-3.5" /> : <MailCheck className="h-3.5 w-3.5" />}
+            {payEnabled ? '在线支付' : '联系管理员'}
+          </span>
+        </div>
+
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              {
+                on: false,
+                Icon: MailCheck,
+                title: '仅联系管理员',
+                desc: '点升级直接弹出你的邮箱，人工核对后开通',
+              },
+              {
+                on: true,
+                Icon: CreditCard,
+                title: '开放在线支付',
+                desc: '走下方网关配置自动下单，需网关确实可用',
+              },
+            ] as const
+          ).map((opt) => {
+            const active = payEnabled === opt.on
+            return (
+              <button
+                key={opt.title}
+                onClick={() => setPayEnabled(opt.on)}
+                className={`relative flex items-start gap-2.5 rounded-xl border p-3.5 text-left transition ${
+                  active
+                    ? 'border-gray-900 bg-gray-50/70 ring-1 ring-gray-900'
+                    : 'border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                <opt.Icon className={`mt-0.5 h-4 w-4 shrink-0 ${active ? 'text-gray-900' : 'text-gray-400'}`} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-gray-900">{opt.title}</span>
+                  <span className="mt-0.5 block text-[11px] leading-relaxed text-gray-400">{opt.desc}</span>
+                </span>
+                {active && <CheckCircle2 className="absolute right-2.5 top-2.5 h-3.5 w-3.5 text-gray-900" />}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="mt-4">
+          <label className="mb-1.5 block text-xs font-medium text-gray-500">联系邮箱（用户端展示）</label>
+          <input
+            value={contactEmail}
+            onChange={(e) => setContactEmail(e.target.value)}
+            placeholder="3766253251@qq.com"
+            className="input font-mono text-xs"
+          />
+          <p className="mt-1 text-[10px] leading-relaxed text-gray-400">
+            关闭在线支付时，用户点「升级」会看到这个邮箱，支持一键复制和直接发邮件
+          </p>
+        </div>
+
+        <div className="mt-4">
+          <button onClick={saveMode} disabled={savingMode || saving} className="btn-primary">
+            {savingMode ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {savingMode ? '保存中…' : '保存开通方式'}
+          </button>
+        </div>
+
+        {!payEnabled && (
+          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-[11px] leading-relaxed text-amber-700">
+            当前未开放在线支付：用户端不会发起任何下单请求，下方网关配置只影响「测试连接」，不影响用户。
+            接上可用网关后，把这里切到「开放在线支付」即可恢复，无需重新发版。
+          </p>
+        )}
+      </div>
 
       {/* ——— 支付网关配置 ——— */}
       <div className="card mt-5 p-5">

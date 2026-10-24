@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { invoke, invokeGet } from '../lib/api'
 import type { UserProfile, UserQuota } from '../lib/types'
 import CountUp from '../components/CountUp'
+import ContactAdminModal from '../components/ContactAdminModal'
 
 const PLANS = [
   {
@@ -49,6 +50,14 @@ const PLAN_LABEL: Record<string, string> = { free: '免费版', personal: '个�
 
 const PAID_PLANS = new Set(['personal', 'creator', 'studio'])
 
+/** 后台读不到时的兜底联系方式，保证用户永远能找到人。 */
+const FALLBACK_CONTACT = '3766253251@qq.com'
+
+interface SiteConfig {
+  payments_enabled: boolean
+  contact_email: string
+}
+
 export default function Profile() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [quota, setQuota] = useState<UserQuota | null>(null)
@@ -60,12 +69,34 @@ export default function Profile() {
   const [paidOk, setPaidOk] = useState(false)
   // 待支付的套餐（点按钮后先弹支付方式选择，再下单）
   const [pendingPlan, setPendingPlan] = useState<{ key: string; name: string; price: number } | null>(null)
+  // 在线支付是否开放 —— 由后台开关控制，关闭时点升级改为引导联系管理员
+  const [site, setSite] = useState<SiteConfig>({ payments_enabled: false, contact_email: FALLBACK_CONTACT })
+  const [contactPlan, setContactPlan] = useState<{ name: string; price: number } | null>(null)
 
   useEffect(() => {
     load()
+    loadSiteConfig()
     const params = new URLSearchParams(window.location.search)
     if (params.get('ref') === 'sponsor') setFromSponsor(true)
   }, [])
+
+  /**
+   * 读取支付开关。
+   *
+   * 请求失败时保持默认值（关闭支付 + 兜底邮箱）—— 宁可让用户去找管理员，
+   * 也不要在他不知情的情况下把他丢进一个必然失败的下单流程。
+   */
+  async function loadSiteConfig() {
+    try {
+      const r = await invoke<{ payments_enabled?: boolean; contact_email?: string }>('site-config')
+      setSite({
+        payments_enabled: !!r.payments_enabled,
+        contact_email: r.contact_email || FALLBACK_CONTACT,
+      })
+    } catch {
+      /* 静默：用默认值 */
+    }
+  }
 
   // 展示二维码后轮询订单状态：异步回调可能稍有延迟，轮询能让权益尽快刷新。
   useEffect(() => {
@@ -155,9 +186,14 @@ export default function Profile() {
 
   const currentPlan = profile?.role === 'user' ? 'free' : (profile?.role ?? 'free')
 
-  // 已订阅有效付费套餐时，禁止中途切换/升级，改弹提示卡片；
-  // 否则先弹「选支付方式」弹窗，确认后再下单。
+  // 在线支付关闭时，所有「付钱」入口统一改为引导联系管理员；
+  // 已订阅有效付费套餐时仍然禁止中途切换（与支付是否开放无关）。
   function handlePlanClick(p: { key: string; name: string; price: number }) {
+    if (!site.payments_enabled) {
+      if (p.key === 'free' || p.key === currentPlan) return
+      setContactPlan({ name: p.name, price: p.price })
+      return
+    }
     if (PAID_PLANS.has(currentPlan) && p.key !== currentPlan && PAID_PLANS.has(p.key)) {
       setUpgradeBlocked(p.name)
       return
@@ -224,7 +260,17 @@ export default function Profile() {
       <div className="flex items-start gap-2.5 rounded-2xl border border-gray-200 bg-gray-50/60 px-4 py-3 text-sm text-gray-500">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
         <span>
-          订阅后，在<strong className="font-semibold text-gray-700">当前套餐有效期内不可中途变更或升级</strong>；到期后可在本页重新选择套餐。
+          {site.payments_enabled ? (
+            <>
+              订阅后，在<strong className="font-semibold text-gray-700">当前套餐有效期内不可中途变更或升级</strong>；到期后可在本页重新选择套餐。
+            </>
+          ) : (
+            <>
+              在线支付暂未开放。需要开通套餐请联系管理员{' '}
+              <strong className="font-semibold text-gray-700">{site.contact_email}</strong>
+              ，核对后为你手动开通。
+            </>
+          )}
         </span>
       </div>
 
@@ -290,7 +336,9 @@ export default function Profile() {
                     ? '基础套餐'
                     : paying === p.key
                       ? '跳转中…'
-                      : `升级 ${p.name}`}
+                      : site.payments_enabled
+                        ? `升级 ${p.name}`
+                        : '联系管理员开通'}
               </button>
             </div>
           </motion.div>
@@ -311,11 +359,15 @@ export default function Profile() {
             这个网站是穷鬼用 200 块零钱堆出来的。要是觉得好笑，就帮作者回口血吧 —— ¥199，够喝好几杯奶茶了。
           </p>
           <button
-            onClick={() => setPendingPlan({ key: 'sponsor', name: '帮作者回血', price: 199 })}
+            onClick={() =>
+              site.payments_enabled
+                ? setPendingPlan({ key: 'sponsor', name: '帮作者回血', price: 199 })
+                : setContactPlan({ name: '帮作者回血', price: 199 })
+            }
             disabled={!!paying}
             className="btn-primary shine mt-1 px-8"
           >
-            {paying === 'sponsor' ? '跳转中…' : '帮作者回血 ¥199'}
+            {paying === 'sponsor' ? '跳转中…' : site.payments_enabled ? '帮作者回血 ¥199' : '联系管理员回血 ¥199'}
           </button>
         </div>
       </div>
@@ -333,8 +385,29 @@ export default function Profile() {
         </motion.p>
       )}
       <p className="text-center text-[11px] text-gray-400">
-        支付由易支付平台处理 · 付款成功后自动开通套餐并发放额度
+        {site.payments_enabled ? (
+          '支付由易支付平台处理 · 付款成功后自动开通套餐并发放额度'
+        ) : (
+          <>
+            在线支付暂未开放 · 开通请联系管理员{' '}
+            <a
+              href={`mailto:${site.contact_email}`}
+              className="font-medium text-gray-600 underline decoration-gray-300 underline-offset-2 transition hover:text-gray-900"
+            >
+              {site.contact_email}
+            </a>
+          </>
+        )}
       </p>
+
+      <ContactAdminModal
+        open={!!contactPlan}
+        planName={contactPlan?.name ?? ''}
+        price={contactPlan?.price}
+        email={site.contact_email}
+        userEmail={profile?.email ?? undefined}
+        onClose={() => setContactPlan(null)}
+      />
 
       {/* 支付方式选择弹窗 */}
       {pendingPlan && (
