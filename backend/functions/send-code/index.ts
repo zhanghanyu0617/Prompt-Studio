@@ -359,7 +359,13 @@ Deno.serve(async (req) => {
     } catch (e) {
       // 发不出去就删掉这条码，否则 60 秒冷却会把用户卡在原地
       await admin.from('email_codes').delete().eq('id', row.id);
-      console.error('发信失败:', (e as Error).message);
+      const detail = (e as Error).message;
+      console.error('发信失败:', detail);
+      // 上游 550 + recipient/exist：地址本身不存在，多半是用户打错了，
+      // 跟「服务挂了」不是一回事，提示要说清楚。
+      if (detail.includes('550') && /recipient|exist|account/i.test(detail)) {
+        throw new HttpError(400, '该邮箱地址不存在，请检查后重试');
+      }
       throw new HttpError(502, '验证码发送失败，请稍后重试或联系管理员');
     }
 
