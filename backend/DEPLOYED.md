@@ -681,3 +681,91 @@ ezfp.cn 的 PID 7522 验签一直失败（`api.php?act=query` 返回「商户密
 |---|---|---|
 | `site-config` | **v2** | 新增：公开读支付开关/联系邮箱；管理员 PATCH 写入 |
 | 前端 | `index-CsWxxJqg.js` | 「我的」「赞助」页占位引导 + 后台「开通方式」卡片 |
+
+## 十三、注册邮箱验证码
+
+### 13.1 为什么加
+
+原来注册只校验邀请码，邮箱可以随便填（`a@b.c` 也能建号）。邮箱错了不影响当下使用，
+但之后找回密码就彻底废了 —— 而且批量注册的成本几乎为零。
+
+### 13.2 链路
+
+```
+注册页「获取验证码」
+   ↓ POST /functions/v1/send-code { email }
+send-code：频控 → 生成 6 位码 → 写 email_codes → SMTP 发信
+   ↓ POST /functions/v1/register { ..., code }
+register：邀请码预检 → 校验并消费验证码 → 建号 → 核销邀请码发额度
+```
+
+新表 `email_codes`（RLS 无策略，仅 service_role 可读写）：
+
+| 字段 | 说明 |
+|---|---|
+| email / code / scene | 收件人、六位码、场景（register） |
+| ip | 请求来源，用于同 IP 频控 |
+| attempts | 输错次数，≥5 直接作废 |
+| consumed_at | 非空 = 已用掉；条件更新保证并发下只能用一次 |
+| expires_at | 下单时间 + 10 分钟 |
+
+### 13.3 发信：手写 SMTP，凭据放数据库
+
+Supabase Edge Runtime 支持 `Deno.connectTls`，实测 `smtp.qq.com:465` 握手正常
+（认证方式含 LOGIN/PLAIN），所以没有引入任何邮件 SDK，`send-code` 里手写了
+180 行 SMTP 客户端：握手 → EHLO → AUTH LOGIN → MAIL/RCPT/DATA。
+邮件为 multipart/alternative，纯文本 + HTML 两版，中文主题走 encoded-word。
+
+凭据全部存在 `app_secrets`，**换服务商不用改代码**：
+
+| key | 当前值 |
+|---|---|
+| `SMTP_HOST` | smtp.qq.com |
+| `SMTP_PORT` | 465 |
+| `SMTP_USER` | 3766253251@qq.com |
+| `SMTP_PASS` | QQ 邮箱「授权码」（非登录密码） |
+| `SMTP_FROM_NAME` | Prompt Studio |
+
+注意 QQ 邮箱不允许伪造发件人，`From` 必须是登录账号本身，改发件地址要连账号一起换。
+
+### 13.4 频控
+
+| 维度 | 上限 | 目的 |
+|---|---|---|
+| 同邮箱 | 60 秒 1 封 | 防连点 |
+| 同邮箱 | 1 小时 5 封 | 防换号试探 |
+| 同 IP | 1 小时 20 封 | 防批量刷 |
+
+已注册的邮箱直接 409（不再发信）；发信失败会自动删掉刚写的码，不占冷却。
+
+### 13.5 顺带修掉的坑：代理把所有人算成同一个 IP
+
+前端走 `/sb/*` 同域反代，Cloudflare 转发时不带真实客户端 IP，Supabase 只看到
+Cloudflare 的出口地址（实测记录为 `2a06:98c0:3600::103`）。这意味着「同 IP 20 封/小时」
+会变成**全站共享 20 封**，第 21 个注册的人就被拦。
+
+修法：`functions/sb/[[path]].ts` 转发时把 `cf-connecting-ip` 写进 `x-forwarded-for`。
+所有经过代理的接口都能拿到真实 IP，不只这一个函数受益。
+
+### 13.6 开关
+
+`app_secrets.EMAIL_VERIFY_ENABLED`，未配置视为开启。设为 `0` 后 `register` 跳过校验、
+注册页自动隐藏验证码行（`site-config` 会下发 `email_verify: false`）。
+邮件服务故障时可以临时关掉，不至于全员注册不了。
+
+### 13.7 实测
+
+- 真实发信到 3766253251@qq.com：收件箱正常收到，主题「【Prompt Studio】注册验证码 xxxxxx」，
+  正文中文正常，未被判为垃圾邮件
+- 错误码 → 400「验证码不正确」；不填 → 400；正确 → 建号成功；同码复用 → 400
+- 已注册邮箱 → 409；不存在的 QQ 号 → SMTP 550 被拒 → 502「验证码发送失败」
+- 注册页：验证码行、倒计时按钮、错误提示均正常
+
+### 13.8 本次部署版本
+
+| 函数 | 版本 | 变更 |
+|---|---|---|
+| `send-code` | **v1**（新建） | 生成并发送验证码，含三层频控 |
+| `register` | **v4** | 增加验证码校验与消费 |
+| `site-config` | **v3** | 新增 `email_verify` 读写 |
+| 前端 | `index-BIcMdIU0.js` | 注册页验证码行 + 倒计时 |

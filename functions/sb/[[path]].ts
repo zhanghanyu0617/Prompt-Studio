@@ -53,6 +53,14 @@ export const onRequest = async (context) => {
   // 免得 Supabase 的 CORS 白名单把同域来源当成陌生来源拒掉。
   headers.set('origin', SUPABASE_ORIGIN)
 
+  // 让上游看到真实客户端 IP。不设的话 Supabase 只会看到 Cloudflare 的出口 IP，
+  // 结果是全站用户共用一个 IP —— 邮箱验证码那类「同 IP 每小时 N 次」的限流会直接误伤。
+  const clientIp = req.headers.get('cf-connecting-ip') ?? req.headers.get('x-real-ip')
+  if (clientIp) {
+    headers.set('x-forwarded-for', clientIp)
+    headers.set('cf-connecting-ip', clientIp)
+  }
+
   const method = req.method.toUpperCase()
   const hasBody = method !== 'GET' && method !== 'HEAD'
 
