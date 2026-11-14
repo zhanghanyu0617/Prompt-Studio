@@ -167,3 +167,208 @@ body {
   pointer-events: none;
   will-change: transform;
 }
+
+/* ─────────────────────────────────────────────────────────────
+   2026 视觉升级：用户端「静默工作台」设计系统
+   - surface：纯白卡面，不使用 backdrop-filter（平板/低端机上省一半合成开销）
+   - 动效只碰 transform / opacity，不触发布局重排
+   ───────────────────────────────────────────────────────────── */
+
+@property --beam-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@layer components {
+  /* 卡面：比 .card 更轻、更利落，用户端统一用它 */
+  .surface {
+    position: relative;
+    border-radius: 20px;
+    border: 1px solid rgba(9, 9, 11, 0.07);
+    background-color: #ffffff;
+    box-shadow:
+      0 1px 2px rgba(9, 9, 11, 0.03),
+      0 10px 28px -18px rgba(9, 9, 11, 0.14);
+  }
+
+  .surface-quiet {
+    border-radius: 18px;
+    border: 1px solid rgba(9, 9, 11, 0.06);
+    background-color: #fcfcfd;
+  }
+
+  .surface-hover {
+    transition:
+      transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.25s ease;
+  }
+  @media (hover: hover) {
+    .surface-hover:hover {
+      transform: translateY(-2px);
+      border-color: rgba(9, 9, 11, 0.12);
+      box-shadow:
+        0 2px 4px rgba(9, 9, 11, 0.04),
+        0 18px 40px -22px rgba(9, 9, 11, 0.22);
+    }
+  }
+
+  /* 小节标题上方的小字 */
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #a1a1aa;
+  }
+
+  /* 数字/标题的轻微渐变，避免纯黑死板 */
+  .text-gradient {
+    background-image: linear-gradient(180deg, #18181b 0%, #52525b 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* 带柔光的品牌方块 */
+  .brand-tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    background-image: linear-gradient(145deg, #18181b 0%, #3f3f46 100%);
+    color: #fff;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.16) inset,
+      0 8px 20px -10px rgba(9, 9, 11, 0.5);
+  }
+
+  /* 顶部/底部带毛玻璃的导航条（仅这两处用，数量可控） */
+  .nav-chrome {
+    background-color: rgba(255, 255, 255, 0.82);
+    backdrop-filter: saturate(1.4) blur(14px);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  }
+
+  /* 环形/条形进度用 transform 驱动，避免动画期间反复 layout */
+  .bar-fill {
+    transform-origin: left center;
+    will-change: transform;
+  }
+}
+
+/* 描边流光：只在主卡上用一个，纯 CSS，不占 JS 线程 */
+.beam-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0deg,
+    transparent 250deg,
+    rgba(24, 24, 27, 0.45) 300deg,
+    rgba(113, 113, 122, 0.12) 330deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: beam-spin 7s linear infinite;
+}
+
+@keyframes beam-spin {
+  to {
+    --beam-angle: 360deg;
+  }
+}
+
+/* 细网格 + 顶部柔光，替代四个大模糊光斑 */
+.mesh-bg {
+  background-image:
+    radial-gradient(ellipse 70% 50% at 50% -10%, rgba(24, 24, 27, 0.045), transparent 70%),
+    radial-gradient(ellipse 40% 30% at 100% 0%, rgba(24, 24, 27, 0.025), transparent 70%),
+    linear-gradient(to right, rgba(9, 9, 11, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(9, 9, 11, 0.028) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    100% 100%,
+    64px 64px,
+    64px 64px;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 92%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 92%);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* 尊重系统的「减少动态效果」 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .beam-ring {
+    display: none;
+  }
+}
+
+/* 金属扫光文字：底色是深灰，扫过时提亮 */
+.shiny-text {
+  background-image: linear-gradient(
+    100deg,
+    #18181b 0%,
+    #18181b 36%,
+    #8b8b93 48%,
+    #52525b 56%,
+    #18181b 68%,
+    #18181b 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shiny-sweep var(--shiny-speed, 6s) linear infinite;
+}
+
+@keyframes shiny-sweep {
+  0% {
+    background-position: 160% 0;
+  }
+  55%,
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+.skeleton-sheen {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.65) 45%,
+    transparent 90%
+  );
+  background-size: 220% 100%;
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-sweep {
+  0% {
+    background-position: 160% 0;
+  }
+  100% {
+    background-position: -60% 0;
+  }
+}

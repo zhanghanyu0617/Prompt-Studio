@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUp, Sparkles, Copy, Check } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { ArrowUp, Sparkles, Copy, Check, Lightbulb, PenLine, ListChecks } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { invoke } from '../lib/api'
 import { loadModels, toSelectOptions } from '../lib/models'
 import Select from '../components/Select'
+import ShinyText from '../components/ui/ShinyText'
 
 interface Msg {
   role: 'user' | 'assistant'
   content: string
 }
 
-const EXAMPLES = ['帮我写一段产品介绍文案', '用通俗的话解释什么是向量数据库', '给这次周会列一个提纲']
+const EXAMPLES = [
+  { text: '帮我写一段产品介绍文案', icon: PenLine },
+  { text: '用通俗的话解释什么是向量数据库', icon: Lightbulb },
+  { text: '给这次周会列一个提纲', icon: ListChecks },
+]
+
+const EASE = [0.22, 1, 0.36, 1] as const
 
 export default function Chat() {
   const [messages, setMessages] = useState<Msg[]>([])
@@ -22,13 +29,13 @@ export default function Chat() {
   const [error, setError] = useState('')
   const [copied, setCopied] = useState<number | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const taRef = useRef<HTMLTextAreaElement>(null)
+  const reduce = useReducedMotion()
 
-  /** 复制单条助手回复（纯前端交互，不影响会话状态）。 */
   async function copy(text: string, index: number) {
     try {
       await navigator.clipboard.writeText(text)
     } catch {
-      // 剪贴板不可用时退回选中文本的方式，保证功能仍可用
       const ta = document.createElement('textarea')
       ta.value = text
       ta.style.position = 'fixed'
@@ -46,7 +53,6 @@ export default function Chat() {
     loadHistory()
   }, [])
 
-  // 模型列表由后台配置，只加载 text 类型，不会出现图片/视频模型
   useEffect(() => {
     let alive = true
     loadModels('text').then((r) => {
@@ -60,8 +66,16 @@ export default function Chat() {
   }, [])
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, loading])
+    bottomRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'end' })
+  }, [messages, loading, reduce])
+
+  // 输入框随内容长高（最多 5 行），避免长段落只显示两行
+  useEffect(() => {
+    const el = taRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 132)}px`
+  }, [input])
 
   async function loadHistory() {
     const {
@@ -96,6 +110,7 @@ export default function Chat() {
       const res = await invoke<{ text: string }>('chat', { prompt: text, model })
       setMessages((m) => [...m, { role: 'assistant', content: res.text }])
     } catch (e) {
+      setError((e as Error).message)
       setMessages((m) => [...m, { role: 'assistant', content: `⚠️ ${(e as Error).message}` }])
     } finally {
       setLoading(false)
@@ -103,166 +118,180 @@ export default function Chat() {
   }
 
   return (
-    <div className="mx-auto flex h-full max-w-3xl flex-col px-2">
-      {/* 消息列表 */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto py-4">
-        {messages.length === 0 && (
-          <div className="flex h-full flex-col items-center justify-center">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-gray-900 to-gray-700 shadow-xl shadow-black/20"
-            >
-              <Sparkles className="h-8 w-8 text-white" />
-            </motion.div>
-            <motion.p
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.15 }}
-              className="mt-5 text-xl font-semibold tracking-tight text-gray-900"
-            >
-              有什么可以帮你的？
-            </motion.p>
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.25 }}
-              className="mt-1 text-base text-gray-400"
-            >
-              输入问题开始对话
-            </motion.p>
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.35 }}
-              className="mt-7 flex flex-wrap justify-center gap-2 px-4"
-            >
-              {EXAMPLES.map((ex) => (
-                <button
-                  key={ex}
-                  onClick={() => setInput(ex)}
-                  className="rounded-full border border-gray-200 bg-white/70 px-3.5 py-1.5 text-xs text-gray-500 transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900"
-                >
-                  {ex}
-                </button>
-              ))}
-            </motion.div>
-          </div>
-        )}
-
-        <AnimatePresence initial={false}>
-          {messages.map((m, i) =>
-            m.role === 'user' ? (
+    <div className="flex h-full flex-col">
+      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-3 sm:px-6">
+        {/* 消息区 */}
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-4 pt-4 sm:space-y-5 sm:pt-6">
+          {messages.length === 0 && (
+            <div className="flex h-full flex-col items-center justify-center px-2 text-center">
               <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                className="flex justify-end"
+                initial={reduce ? false : { opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.55, ease: EASE }}
+                className="relative"
               >
-                <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-gradient-to-br from-gray-900 to-gray-800 px-4 py-3 text-base leading-relaxed text-white shadow-md shadow-black/10">
-                  {m.content}
+                <div className="absolute inset-0 -z-10 rounded-[26px] bg-zinc-900/20 blur-2xl" />
+                <div className="brand-tile h-16 w-16 !rounded-[22px]">
+                  <Sparkles className="h-7 w-7" />
                 </div>
               </motion.div>
-            ) : (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 10 }}
+
+              <motion.h2
+                initial={reduce ? false : { opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                className="group/msg flex gap-3"
+                transition={{ delay: 0.1, duration: 0.4 }}
+                className="mt-5 text-[21px] font-semibold tracking-tight text-zinc-900 sm:text-[24px]"
               >
-                <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700">
-                  <Sparkles className="h-4 w-4 text-white" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="rounded-2xl rounded-tl-sm border border-gray-200/70 bg-gray-50/70 px-4 py-3">
-                    <div className="whitespace-pre-wrap text-base leading-8 text-gray-800">{m.content}</div>
-                  </div>
-                  <div className="mt-1.5 flex h-5 items-center gap-2 opacity-0 transition-opacity duration-200 group-hover/msg:opacity-100">
-                    <button
-                      onClick={() => copy(m.content, i)}
-                      className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
-                      title="复制内容"
-                    >
-                      {copied === i ? (
-                        <>
-                          <Check className="h-3 w-3" />
-                          已复制
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          复制
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
-            ),
+                <ShinyText>有什么可以帮你的？</ShinyText>
+              </motion.h2>
+              <p className="mt-1.5 text-[12.5px] text-zinc-400">选一个开头，或者直接说你想做什么</p>
+
+              <div className="mt-6 grid w-full max-w-xl gap-2 sm:grid-cols-3">
+                {EXAMPLES.map(({ text, icon: Icon }, i) => (
+                  <motion.button
+                    key={text}
+                    initial={reduce ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.18 + i * 0.06, duration: 0.4, ease: EASE }}
+                    onClick={() => setInput(text)}
+                    className="surface surface-hover group flex min-h-[56px] items-center gap-2.5 p-3 text-left"
+                  >
+                    <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400 transition group-hover:text-zinc-700" />
+                    <span className="text-[11.5px] leading-relaxed text-zinc-500 transition group-hover:text-zinc-800">
+                      {text}
+                    </span>
+                  </motion.button>
+                ))}
+              </div>
+            </div>
           )}
-        </AnimatePresence>
 
-        {loading && (
-          <div className="flex gap-3">
-            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700">
-              <Sparkles className="h-4 w-4 text-white" />
+          <AnimatePresence initial={false}>
+            {messages.map((m, i) =>
+              m.role === 'user' ? (
+                <motion.div
+                  key={i}
+                  initial={reduce ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25, ease: EASE }}
+                  className="flex justify-end"
+                >
+                  <div className="max-w-[86%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-zinc-900 px-4 py-2.5 text-[14px] leading-relaxed text-white shadow-[0_10px_24px_-16px_rgba(9,9,11,0.6)] sm:text-[14.5px]">
+                    {m.content}
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key={i}
+                  initial={reduce ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25, ease: EASE }}
+                  className="group/msg flex gap-2.5 sm:gap-3"
+                >
+                  <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 ring-1 ring-inset ring-zinc-200/70">
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="whitespace-pre-wrap text-[14px] leading-[1.85] text-zinc-800 sm:text-[14.5px]">
+                      {m.content}
+                    </div>
+                    <div className="mt-1 flex h-6 items-center gap-2 opacity-100 transition-opacity sm:opacity-0 sm:group-hover/msg:opacity-100">
+                      <button
+                        onClick={() => copy(m.content, i)}
+                        className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700"
+                        title="复制内容"
+                      >
+                        {copied === i ? (
+                          <>
+                            <Check className="h-3 w-3" /> 已复制
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" /> 复制
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              ),
+            )}
+          </AnimatePresence>
+
+          {loading && (
+            <div className="flex gap-2.5 sm:gap-3">
+              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 ring-1 ring-inset ring-zinc-200/70">
+                <Sparkles className="h-3.5 w-3.5 animate-pulse" />
+              </div>
+              <div className="flex items-center gap-1.5 py-2">
+                {[0, 1, 2].map((i) => (
+                  <motion.span
+                    key={i}
+                    className="h-1.5 w-1.5 rounded-full bg-zinc-400"
+                    animate={reduce ? {} : { opacity: [0.3, 1, 0.3], y: [0, -2, 0] }}
+                    transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }}
+                  />
+                ))}
+                <span className="ml-1.5 text-[11px] text-zinc-400">正在思考</span>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 py-3">
-              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400" />
-              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:.15s]" />
-              <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:.3s]" />
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        {/* 输入区 */}
+        <div className="shrink-0 pb-2 sm:pb-4">
+          {error && (
+            <p className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-[11.5px] text-red-600">
+              {error}
+            </p>
+          )}
+
+          <div className="flex items-center gap-2 pb-1.5">
+            <Select
+              value={model}
+              onChange={setModel}
+              disabled={loading || modelOptions.length === 0}
+              options={modelOptions}
+              placeholder={modelOptions.length === 0 ? '暂无可用模型' : '请选择模型'}
+              className="max-w-[240px]"
+            />
+            <span className="ml-auto hidden text-[10.5px] text-zinc-400 sm:block">
+              Enter 发送 · Shift+Enter 换行
+            </span>
+          </div>
+
+          <div className="surface !rounded-[22px] p-1.5 shadow-[0_12px_32px_-20px_rgba(9,9,11,0.4)] transition-shadow focus-within:shadow-[0_16px_40px_-20px_rgba(9,9,11,0.45)]">
+            <textarea
+              ref={taRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  send()
+                }
+              }}
+              rows={1}
+              placeholder="输入消息…"
+              className="max-h-[132px] w-full resize-none bg-transparent px-3 py-2.5 text-[14px] leading-relaxed text-zinc-900 outline-none placeholder:text-zinc-400 sm:text-[14.5px]"
+            />
+            <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
+              <span className="pl-2 text-[10.5px] text-zinc-300">AI 也会出错，请核对重要信息</span>
+              <button
+                onClick={send}
+                disabled={!input.trim() || loading}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900 text-white shadow-[0_8px_18px_-10px_rgba(9,9,11,0.7)] transition hover:bg-zinc-800 active:scale-95 disabled:opacity-25"
+                title="发送"
+              >
+                <ArrowUp className="h-4 w-4" />
+              </button>
             </div>
           </div>
-        )}
-        <div ref={bottomRef} />
-      </div>
-
-      {/* 输入区 */}
-      <div className="pb-3">
-        {/* 模型选择 */}
-        <div className="mb-2 flex items-center gap-2 px-1">
-          <span className="shrink-0 text-xs text-gray-400">模型</span>
-          <Select
-            value={model}
-            onChange={setModel}
-            disabled={loading || modelOptions.length === 0}
-            options={modelOptions}
-            placeholder={modelOptions.length === 0 ? '暂无可用模型' : '请选择'}
-            className="max-w-[260px]"
-          />
+          <p className="mt-1.5 text-center text-[10px] text-zinc-300 sm:hidden">
+            Enter 发送 · Shift+Enter 换行
+          </p>
         </div>
-        {error && (
-          <p className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>
-        )}
-        <div className="rounded-[28px] border border-gray-200/80 bg-white/80 px-2.5 py-1.5 shadow-lg shadow-gray-900/5 backdrop-blur transition focus-within:border-gray-300 focus-within:ring-4 focus-within:ring-gray-900/5">
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                send()
-              }
-            }}
-            rows={2}
-            placeholder="输入消息…"
-            className="w-full resize-none bg-transparent px-1.5 py-1.5 text-base text-gray-900 outline-none placeholder:text-gray-400"
-          />
-          <div className="flex items-center justify-end px-1 pb-0.5 pt-0.5">
-            <button
-              onClick={send}
-              disabled={!input.trim() || loading}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-gray-900 to-gray-700 text-white shadow-md shadow-black/20 transition hover:shadow-lg disabled:opacity-30"
-              title="发送"
-            >
-              <ArrowUp className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-        <p className="mt-1.5 text-center text-xs text-gray-400">Enter 发送，Shift+Enter 换行</p>
       </div>
     </div>
   )
