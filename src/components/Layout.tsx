@@ -91,7 +91,17 @@ export default function Layout() {
   const [session, setSession] = useState<boolean | null>(null)
   const [email, setEmail] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
-  const [collapsed, setCollapsed] = useState(false)
+  // 记住上次的侧栏状态；首次进入按窗口宽度决定（<1280 先折叠，但按钮可以随时展开）
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('ps.sidebar')
+      if (saved === 'collapsed') return true
+      if (saved === 'expanded') return false
+    } catch {
+      /* 隐私模式下 localStorage 可能不可用 */
+    }
+    return window.innerWidth < 1280
+  })
   const [mobileOpen, setMobileOpen] = useState(false)
   const [soon, setSoon] = useState<{ open: boolean; label: string }>({ open: false, label: '' })
   const [soonCount, setSoonCount] = useState(5)
@@ -185,7 +195,17 @@ export default function Layout() {
       ]
   const currentLabel = nav.find((n) => (n.end ? n.to === location.pathname : location.pathname.startsWith(n.to)))?.label ?? ''
 
-  const toggleSidebar = () => setCollapsed((c) => !c)
+  const toggleSidebar = () => {
+    setCollapsed((c) => {
+      const next = !c
+      try {
+        window.localStorage.setItem('ps.sidebar', next ? 'collapsed' : 'expanded')
+      } catch {
+        /* 忽略写入失败 */
+      }
+      return next
+    })
+  }
 
   const handleLogout = async () => {
     await supabase.auth.signOut()
@@ -194,8 +214,14 @@ export default function Layout() {
 
   /** 侧栏 → 图标栏 → 抽屉 三档响应式；label 只在够宽时显示 */
   function renderNavItem(item: NavItem, opts: { rail: boolean }) {
-    const base = `group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] transition-colors`
-    const labelClass = opts.rail ? (collapsed ? 'hidden' : 'hidden xl:inline') : 'inline'
+    // 图标栏（76px）里图标必须落在同一条中轴上；只有真正展开成 264px 才左对齐
+    const align = opts.rail
+      ? collapsed
+        ? 'justify-center px-0'
+        : 'justify-center px-0 lg:justify-start lg:px-3'
+      : 'px-3'
+    const base = `group relative flex h-10 w-full items-center gap-3 rounded-xl text-[13px] transition-colors ${align}`
+    const labelClass = opts.rail ? (collapsed ? 'hidden' : 'hidden lg:inline') : 'inline'
 
     if (item.comingSoon) {
       return (
@@ -203,7 +229,7 @@ export default function Layout() {
           key={item.label}
           onClick={() => handleComingSoon(item.label)}
           title={item.label}
-          className={`${base} ${opts.rail && collapsed ? 'xl:justify-center' : opts.rail ? 'xl:justify-start' : ''} text-zinc-500 hover:bg-zinc-100/80 hover:text-zinc-900`}
+          className={`${base} text-zinc-500 hover:bg-zinc-100/80 hover:text-zinc-900`}
         >
           <item.icon className="h-[18px] w-[18px] shrink-0 text-zinc-400 transition-colors group-hover:text-zinc-700" />
           <span className={`${labelClass} font-medium`}>{item.label}</span>
@@ -220,7 +246,7 @@ export default function Layout() {
       <NavLink key={item.to} to={item.to} end={item.end} title={item.label}>
         {({ isActive }) => (
           <span
-            className={`${base} ${opts.rail && collapsed ? 'xl:justify-center' : opts.rail ? 'xl:justify-start' : ''} ${
+            className={`${base} ${
               isActive ? 'text-zinc-900' : 'text-zinc-500 hover:bg-zinc-100/70 hover:text-zinc-900'
             }`}
           >
@@ -248,44 +274,50 @@ export default function Layout() {
       {/* ───────── 桌面 / 平板侧栏 ───────── */}
       <aside
         className={`relative hidden shrink-0 flex-col border-r border-zinc-200/70 bg-[#fbfbfc]/90 md:flex md:w-[76px] ${
-          collapsed ? 'xl:w-[76px]' : 'xl:w-[264px]'
+          collapsed ? 'lg:w-[76px]' : 'lg:w-[264px]'
         } transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]`}
       >
+        {/* 品牌区：图标栏时 36px logo 居中于 76px，展开时左边缘与下方图标对齐（24px） */}
         <div
           className={`flex h-16 shrink-0 items-center gap-2.5 ${
-            collapsed ? 'justify-center xl:px-0' : 'justify-center xl:justify-start xl:px-5'
+            collapsed ? 'justify-center px-0' : 'justify-center lg:justify-start lg:px-6'
           }`}
         >
           <div className="brand-tile h-9 w-9 shrink-0">
             <Sparkles className="h-4 w-4" />
           </div>
-          <div className={`hidden min-w-0 ${collapsed ? 'xl:hidden' : 'xl:block'}`}>
+          <div className={`hidden min-w-0 ${collapsed ? 'lg:hidden' : 'lg:block'}`}>
             <div className="truncate text-[15px] font-semibold tracking-tight text-zinc-900">Prompt Studio</div>
             <div className="truncate text-[11px] text-zinc-400">{isAdmin ? '管理控制台' : 'AI 创作工作站'}</div>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-2 xl:px-3">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-2 lg:px-3">
           {nav.map((item) => renderNavItem(item, { rail: true }))}
         </nav>
 
         <button
           onClick={toggleSidebar}
           title={collapsed ? '展开菜单' : '收起菜单'}
-          className={`mx-2.5 mb-1 hidden items-center gap-2 rounded-xl px-3 py-2 text-[12px] text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 xl:flex ${
-            collapsed ? 'justify-center' : ''
+          aria-label={collapsed ? '展开菜单' : '收起菜单'}
+          className={`mx-2.5 mb-1.5 hidden h-10 items-center gap-2 rounded-xl text-[12px] text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 lg:flex ${
+            collapsed ? 'justify-center px-0' : 'px-3'
           }`}
         >
           {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
           {!collapsed && <span>收起侧栏</span>}
         </button>
 
-        <div className="border-t border-zinc-200/70 p-2.5">
-          <div className={`flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 ${collapsed ? 'xl:justify-center' : ''}`}>
+        <div className="border-t border-zinc-200/70 p-2.5 lg:p-3">
+          <div
+            className={`flex items-center gap-2.5 rounded-xl py-1.5 ${
+              collapsed ? 'justify-center px-0' : 'justify-center px-0 lg:justify-start lg:px-3'
+            }`}
+          >
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-900 to-zinc-600 text-[11px] font-bold text-white">
               {email.slice(0, 1).toUpperCase() || 'U'}
             </div>
-            <div className={`hidden min-w-0 flex-1 ${collapsed ? 'xl:hidden' : 'xl:block'}`}>
+            <div className={`hidden min-w-0 flex-1 ${collapsed ? 'lg:hidden' : 'lg:block'}`}>
               <div className="truncate text-[12px] font-medium text-zinc-800">{email}</div>
               <div className="text-[11px] text-zinc-400">{isAdmin ? '超级管理员' : '普通用户'}</div>
             </div>
@@ -293,7 +325,7 @@ export default function Layout() {
               <button
                 onClick={handleLogout}
                 title="退出登录"
-                className="hidden rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 xl:block"
+                className="hidden rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 lg:block"
               >
                 <LogOut className="h-4 w-4" />
               </button>

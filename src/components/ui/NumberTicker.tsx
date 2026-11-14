@@ -28,7 +28,9 @@ export default function NumberTicker({
   decimals = 0,
 }: Props) {
   const ref = useRef<HTMLSpanElement>(null)
-  const prev = useRef(value)
+  // 接口偶尔会少字段（例如共享池未返回 remaining），兜底成 0，避免整页白屏
+  const safe = Number.isFinite(value) ? value : 0
+  const prev = useRef(safe)
   const reduce = useReducedMotion()
 
   const format = (v: number) =>
@@ -41,25 +43,25 @@ export default function NumberTicker({
     const el = ref.current
     if (!el) return
     if (reduce) {
-      el.textContent = format(value)
-      prev.current = value
+      el.textContent = format(safe)
+      prev.current = safe
       return
     }
-    const controls = animate(prev.current, value, {
+    const controls = animate(prev.current, safe, {
       duration,
       ease: [0.22, 1, 0.36, 1],
       onUpdate: (v) => {
         el.textContent = format(v)
       },
     })
-    prev.current = value
+    prev.current = safe
     return () => controls.stop()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, duration, prefix, suffix, decimals, reduce])
+  }, [safe, duration, prefix, suffix, decimals, reduce])
 
   return (
     <span ref={ref} className={className}>
-      {format(value)}
+      {format(safe)}
     </span>
   )
 }
