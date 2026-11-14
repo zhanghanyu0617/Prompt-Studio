@@ -38,6 +38,8 @@ DEPS = {
     "payment-notify": ["cors.ts", "supabase.ts", "secrets.ts", "util.ts"],
     "payment-status": ["cors.ts", "supabase.ts", "auth.ts"],
     "site-config": ["cors.ts", "supabase.ts", "secrets.ts"],
+    "register": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts"],
+    "send-code": ["cors.ts", "supabase.ts", "auth.ts", "secrets.ts", "smtp.ts"],
 }
 
 VERIFY_JWT = {
@@ -45,6 +47,9 @@ VERIFY_JWT = {
     "payment-notify": False,
     # 落地页/未登录也要读到联系方式，本函数只输出两个白名单字段
     "site-config": False,
+    # 注册在登录之前发生，本来就没有 JWT
+    "register": False,
+    "send-code": False,
     "chat": True,
     "image": True,
     "polish": True,

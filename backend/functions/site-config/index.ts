@@ -1,7 +1,7 @@
 /**
  * site-config —— 站点展示配置：是否开放在线支付 + 管理员联系邮箱
  *
- *   GET / POST  公开读 { payments_enabled, contact_email }
+ *   GET / POST  公开读 { payments_enabled, contact_email, email_verify }
  *   PATCH       管理员写（自行校验 JWT + is_admin）
  *
  * 为什么要有它：目前没有可用的支付平台，用户端一律改为「联系管理员开通」。
@@ -102,6 +102,12 @@ async function requireAdmin(req: Request): Promise<void> {
 /** 只有明确写成 1/true/on/yes 才算开启，其余一律关闭。 */
 const toBool = (v: string) => ['1', 'true', 'on', 'yes'].includes(v.trim().toLowerCase());
 
+/** 未配置视为开启 —— 注册验证码默认就是开的 */
+async function emailVerifyOn(): Promise<boolean> {
+  const v = (await getSecret('EMAIL_VERIFY_ENABLED')).trim();
+  return v === '' ? true : toBool(v);
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
@@ -114,6 +120,8 @@ Deno.serve(async (req) => {
         payments_enabled: toBool(await getSecret('PAYMENTS_ENABLED')),
         contact_email: email,
         contact_qq: qqOf(email),
+        // 注册是否需要邮箱验证码：未配置时按开启处理（线上一直是开的）
+        email_verify: await emailVerifyOn(),
       });
     }
 
@@ -124,6 +132,9 @@ Deno.serve(async (req) => {
 
       if (typeof body.payments_enabled === 'boolean') {
         updates.PAYMENTS_ENABLED = body.payments_enabled ? '1' : '0';
+      }
+      if (typeof body.email_verify === 'boolean') {
+        updates.EMAIL_VERIFY_ENABLED = body.email_verify ? '1' : '0';
       }
       if (typeof body.contact_email === 'string') {
         const email = body.contact_email.trim();
@@ -145,6 +156,7 @@ Deno.serve(async (req) => {
         updated: Object.keys(updates),
         payments_enabled: toBool(await getSecret('PAYMENTS_ENABLED')),
         contact_email: email,
+        email_verify: await emailVerifyOn(),
       });
     }
 
