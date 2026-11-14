@@ -298,8 +298,15 @@ Deno.serve(async (req) => {
 
     if (!EMAIL_RE.test(email)) throw new HttpError(400, '邮箱格式不正确');
 
+    // 走 /sb 代理时，Supabase 网关会用 Cloudflare 出口地址覆盖 cf-connecting-ip，
+    // 只有代理写的 x-client-ip 能还原真实来源；直连时退回标准头。
     const ip =
-      (req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || null;
+      (req.headers.get('x-client-ip') ??
+        req.headers.get('x-forwarded-for') ??
+        req.headers.get('cf-connecting-ip') ??
+        '')
+        .split(',')[0]
+        .trim() || null;
     const admin: SupabaseClient = client();
 
     const { data: exists } = await admin.from('users').select('id').eq('email', email).maybeSingle();

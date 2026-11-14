@@ -744,8 +744,15 @@ Supabase Edge Runtime 支持 `Deno.connectTls`，实测 `smtp.qq.com:465` 握手
 Cloudflare 的出口地址（实测记录为 `2a06:98c0:3600::103`）。这意味着「同 IP 20 封/小时」
 会变成**全站共享 20 封**，第 21 个注册的人就被拦。
 
-修法：`functions/sb/[[path]].ts` 转发时把 `cf-connecting-ip` 写进 `x-forwarded-for`。
-所有经过代理的接口都能拿到真实 IP，不只这一个函数受益。
+修法分两步，第一步不够：
+
+1. 代理转发时把 `cf-connecting-ip` 写进 `x-forwarded-for` —— **无效**。
+   实测上游记录仍是 `2a06:98c0:3600::103`，因为 Supabase 网关会用自己的连接地址
+   覆盖 `cf-connecting-ip`，而函数当时优先读的就是它。
+2. 代理另外写一个自定义头 `x-client-ip`（网关不会动它），`send-code` 改为
+   `x-client-ip > x-forwarded-for > cf-connecting-ip`。实测记录变成真实出口 IP。
+
+结论：**别指望从上游拿 `cf-connecting-ip`**，经过一层代理就失真。
 
 ### 13.6 开关
 
@@ -765,7 +772,7 @@ Cloudflare 的出口地址（实测记录为 `2a06:98c0:3600::103`）。这意�
 
 | 函数 | 版本 | 变更 |
 |---|---|---|
-| `send-code` | **v1**（新建） | 生成并发送验证码，含三层频控 |
+| `send-code` | **v2** | 生成并发送验证码；v2 改从 `x-client-ip` 取真实来源 |
 | `register` | **v4** | 增加验证码校验与消费 |
 | `site-config` | **v3** | 新增 `email_verify` 读写 |
 | 前端 | `index-BIcMdIU0.js` | 注册页验证码行 + 倒计时 |
