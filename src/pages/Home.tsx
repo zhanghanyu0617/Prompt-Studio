@@ -300,7 +300,7 @@ export default function Home() {
           </div>
 
           {/* 宽屏时用一条通栏进度把卡片撑满，避免右侧大片留白 */}
-          <div className="mt-1">
+          <div className="mt-1 border-t border-zinc-100 pt-3">
             <div className="mb-1.5 flex items-center justify-between text-[10px] text-zinc-400">
               <span>今日消耗</span>
               <span className="tabular-nums">{Math.round((pool.used / (pool.limit || 1)) * 100)}%</span>

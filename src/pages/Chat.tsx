@@ -240,7 +240,7 @@ export default function Chat() {
         </div>
 
         {/* 输入区 */}
-        <div className="shrink-0 pb-2 sm:pb-4">
+        <div className="shrink-0 pb-3 sm:pb-4">
           {error && (
             <p className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-[11.5px] text-red-600">
               {error}
