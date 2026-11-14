@@ -38,7 +38,7 @@ export const onRequest = async (context) => {
 
   // 健康检查：用来确认这层代理是否真的部署生效（前端切换前会先打这个）
   if (rest === '/__health') {
-    return new Response(JSON.stringify({ ok: true, proxying: SUPABASE_ORIGIN }), {
+    return new Response(JSON.stringify({ ok: true, proxying: SUPABASE_ORIGIN, build: 'sb-2026-11-14' }), {
       status: 200,
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
     })
@@ -59,6 +59,9 @@ export const onRequest = async (context) => {
   if (clientIp) {
     headers.set('x-forwarded-for', clientIp)
     headers.set('cf-connecting-ip', clientIp)
+    // 自定义头：Supabase 网关会用自己的连接地址覆盖 cf-connecting-ip，
+    // 这个头不会被改写，下游函数优先读它。
+    headers.set('x-client-ip', clientIp)
   }
 
   const method = req.method.toUpperCase()
