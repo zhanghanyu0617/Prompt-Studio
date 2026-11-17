@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Sparkles, ArrowLeft, Gift, Mail, Lock, User, Ticket, ShieldCheck, Check, Loader2 } from 'lucide-react'
+import { Sparkles, ArrowLeft, Gift, Mail, Lock, User, Ticket, ShieldCheck, Check, Loader2, X } from 'lucide-react'
 import { toast, Toaster } from 'sonner'
 import { invoke } from '../lib/api'
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../lib/supabase'
@@ -149,6 +149,18 @@ export default function Register() {
         offset={16}
         mobileOffset={12}
         theme="light"
+        icons={{
+          success: (
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 shadow-[0_2px_6px_-2px_rgba(16,185,129,0.6)]">
+              <Check className="h-3 w-3 text-white" strokeWidth={3.5} />
+            </span>
+          ),
+          error: (
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-500">
+              <X className="h-3 w-3 text-white" strokeWidth={3.5} />
+            </span>
+          ),
+        }}
         toastOptions={{
           duration: 5000,
           style: {
