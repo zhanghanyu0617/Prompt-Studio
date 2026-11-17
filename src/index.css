@@ -382,9 +382,13 @@ body {
   }
 }
 
-/* 手机端表单卡左右各留 24，提示条也按这个宽度走，边缘与卡片对齐 */
-@media (max-width: 1023px) {
-  html [data-sonner-toaster] {
-    --width: calc(100vw - 48px) !important;
+/* 手机端（Sonner 的移动断点是 600）：提示条与表单卡同宽、同边距。
+   Sonner 自己算的是「100% - mobileOffset*2」，比卡片窄一圈，这里直接锁死尺寸。 */
+@media (max-width: 600px) {
+  /* 卡片是 min(384px, 100vw - 48px)，提示条跟着走，left 补上 toaster 的 12px 内缩 */
+  html [data-sonner-toaster] [data-sonner-toast] {
+    left: calc((100vw - min(384px, 100vw - 48px)) / 2 - 12px) !important;
+    right: auto !important;
+    width: min(384px, 100vw - 48px) !important;
   }
 }
