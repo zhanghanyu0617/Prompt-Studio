@@ -903,3 +903,50 @@ Cloudflare 的出口地址（实测记录为 `2a06:98c0:3600::103`）。这意�
 2. **`.gitignore` 明确边界**：写清 `.env.production` 为什么留在仓库、哪些值绝对不许写进去，
    并补 `*.pem` / `*.key` / `*.p12` / `secrets/` 兜底。
 3. 密钥继续只存 `app_secrets`，后台改完即时生效，不需要发版。
+
+---
+
+## 十七、发信通道从 QQ 换成 163（2026-11-17）
+
+### 17.1 起因与一个误区
+
+需求是「改用新绑定的 163 邮箱发信」。需要说明：在 QQ 邮箱里「添加其他邮箱」只是
+网页端/客户端的代收代发，凭证保存在腾讯服务器上；程序直连 SMTP 时拿不到，
+而且 QQ 的 SMTP 会拒绝 `From` 写成他人地址（550）。所以要真正换发件人，
+必须直接走 163 的 SMTP。
+
+### 17.2 切换内容（只改配置，未改代码）
+
+| key | 旧值 | 新值 |
+|---|---|---|
+| SMTP_HOST | smtp.qq.com | smtp.163.com |
+| SMTP_PORT | 465 | 465（SSL） |
+| SMTP_USER | 3766253251@qq.com | 18780320617@163.com |
+| SMTP_PASS | QQ 授权码 | 163 客户端授权码 |
+| SMTP_FROM_NAME | Prompt Studio | Prompt Studio（不变） |
+
+`send-code` 本身是配置驱动的，`From` 与 `MAIL FROM` 都取 `SMTP_USER`，
+163 同样要求发件人必须等于登录账号，逻辑直接复用。
+
+### 17.3 踩到的两个点
+
+1. **地址必须完整**：第一次只有 QQ 号，猜 `3766253251@163.com` 直接 `535 authentication failed`。
+   163 的 535 也覆盖「账号不存在」和「SMTP 服务未开启」两种原因，光看返回码无法区分。
+2. **密钥缓存是进程内的**：`getSecret` 的 `Map` 没有 TTL，直接改 `app_secrets` 后，
+   仍在运行的函数实例还会用旧值。本次因为距上次调用已隔三天、实例已回收，改完立即生效；
+   **以后再改 SMTP / API Key，如果 1 分钟内没生效，重新部署该函数即可**。
+
+### 17.4 验证
+
+- 裸 SMTP 握手：`220 163.com Anti-spam GT`，`250-AUTH LOGIN PLAIN XOAUTH2`，`235 Authentication successful`
+- 调 `send-code` 发到 18780320617@163.com，用 IMAP 回读收件箱确认：
+  ```
+  From: Prompt Studio <18780320617@163.com>
+  Subject: 【Prompt Studio】注册验证码 321479
+  ```
+- 另发一封到 3766253251@qq.com，163 侧 `refused recipients: {}`，外部投递未被拒
+
+### 17.5 限额提醒
+
+163 免费邮箱对 SMTP 发信的限制比 QQ 更严（新账号常被压到 50 封/天量级，且可能被要求绑定手机）。
+注册量上来后换专业邮件服务，仍然只改这 5 个 `app_secrets`，不需要发版。
