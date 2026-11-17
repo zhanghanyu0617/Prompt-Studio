@@ -21,6 +21,8 @@ export default function Register() {
   const [loading, setLoading] = useState(false)
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
+  /** 发送成功后常驻显示「发到哪个邮箱」，toast 消失后用户还能核对 */
+  const [sentTo, setSentTo] = useState('')
   const [cooldown, setCooldown] = useState(0)
   const [error, setError] = useState('')
   /** 后端可关掉邮箱验证（邮件服务故障时），默认按开启处理 */
@@ -81,6 +83,7 @@ export default function Register() {
       const r = await invoke<{ cooldown?: number; masked?: string }>('send-code', { email: mail })
       setCooldown(r.cooldown ?? 60)
       setSent(true)
+      setSentTo(r.masked ?? mail)
       if (sentTimer.current) window.clearTimeout(sentTimer.current)
       sentTimer.current = window.setTimeout(() => setSent(false), 2200)
       toast.success('验证码已发送', {
@@ -92,7 +95,7 @@ export default function Register() {
             验证码 10 分钟内有效
           </>
         ),
-        duration: 5000,
+        duration: 4200,
       })
     } catch (e) {
       const msg = (e as Error).message
@@ -276,6 +279,12 @@ export default function Register() {
                       </AnimatePresence>
                     </button>
                   </div>
+                  {sentTo && (
+                    <p className="mt-1.5 flex items-center gap-1 text-[11px] leading-none text-zinc-500">
+                      <Mail className="h-3 w-3 shrink-0" />
+                      已发送至 {sentTo}，10 分钟内有效
+                    </p>
+                  )}
                 </div>
               )}
               <div>
