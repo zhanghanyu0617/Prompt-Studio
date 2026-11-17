@@ -372,3 +372,19 @@ body {
     background-position: -60% 0;
   }
 }
+
+/* ───────── 轻提示（Sonner）───────── */
+/* 登录/注册页左右分栏时，toast 默认按整页居中，会飘在左侧图片上。
+   桌面端把它挪到右侧表单列的中心（50% + 25%）；移动端表单占满屏宽，保持居中。 */
+@media (min-width: 1024px) {
+  html [data-sonner-toaster][data-x-position='center'] {
+    left: 75%;
+  }
+}
+
+/* 手机端表单卡左右各留 24，提示条也按这个宽度走，边缘与卡片对齐 */
+@media (max-width: 1023px) {
+  html [data-sonner-toaster] {
+    --width: calc(100vw - 48px) !important;
+  }
+}

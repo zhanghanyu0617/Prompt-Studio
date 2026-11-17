@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Sparkles, ArrowLeft, Gift, Mail, Lock, User, Ticket, ShieldCheck, Check, Loader2, X } from 'lucide-react'
-import { toast, Toaster } from 'sonner'
+import { Sparkles, ArrowLeft, Gift, Mail, Lock, User, Ticket, ShieldCheck, Check, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { invoke } from '../lib/api'
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../lib/supabase'
 import Aurora from '../components/Aurora'
+import AppToaster from '../components/ui/AppToaster'
 
 const SIDE_IMG = 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=1200&q=80'
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -83,7 +84,14 @@ export default function Register() {
       if (sentTimer.current) window.clearTimeout(sentTimer.current)
       sentTimer.current = window.setTimeout(() => setSent(false), 2200)
       toast.success('验证码已发送', {
-        description: `请前往 ${r.masked ?? mail} 查收，10 分钟内有效`,
+        // 显式断成两行：提示条窄，长句会折出「有效」这种孤字
+        description: (
+          <>
+            请前往 {r.masked ?? mail} 查收
+            <br />
+            验证码 10 分钟内有效
+          </>
+        ),
         duration: 5000,
       })
     } catch (e) {
@@ -143,39 +151,8 @@ export default function Register() {
 
   return (
     <div className="relative flex min-h-screen overflow-hidden bg-[#fbfbfe]">
-      {/* 轻提示：顶部滑入 + 绿色对勾 + 自动堆叠（Sonner，MIT） */}
-      <Toaster
-        position="top-center"
-        offset={16}
-        mobileOffset={12}
-        theme="light"
-        icons={{
-          success: (
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 shadow-[0_2px_6px_-2px_rgba(16,185,129,0.6)]">
-              <Check className="h-3 w-3 text-white" strokeWidth={3.5} />
-            </span>
-          ),
-          error: (
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-500">
-              <X className="h-3 w-3 text-white" strokeWidth={3.5} />
-            </span>
-          ),
-        }}
-        toastOptions={{
-          duration: 5000,
-          style: {
-            borderRadius: '14px',
-            border: '1px solid rgba(24,24,27,0.07)',
-            boxShadow: '0 14px 40px -16px rgba(9,9,11,0.32)',
-            padding: '12px 14px',
-            fontSize: '13px',
-            fontFamily: 'inherit',
-          },
-          classNames: {
-            description: 'text-zinc-500',
-          },
-        }}
-      />
+      {/* 轻提示：样式与表单圆角对齐，见 components/ui/AppToaster */}
+      <AppToaster />
       {/* 左侧图片区 */}
       <div className="relative hidden w-1/2 lg:block">
         <img src={SIDE_IMG} alt="AI 科技" className="absolute inset-0 h-full w-full object-cover" />
