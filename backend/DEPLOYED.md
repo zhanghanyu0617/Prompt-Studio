@@ -852,3 +852,54 @@ Cloudflare 的出口地址（实测记录为 `2a06:98c0:3600::103`）。这意�
 - 1091×656 与 1024×768：展开后 `aside=264`，无横向溢出
 - 8 个模型的下拉在各档均完整可见（`bottom ≤ innerHeight`，`scrollHeight == clientHeight`）
 - 顺手修 `NumberTicker`：接口少字段时 `undefined.toLocaleString` 会让整页白屏，现兜底为 0
+
+---
+
+## 十六、密钥泄露报告的核查与加固（2026-11-17）
+
+### 16.1 事件
+
+有人用外部 AI 扫描项目，截图报告「README.md 硬编码了 4 个真实生产密钥」
+（AGNES_API_KEY、PAYMENT_MERCHANT_KEY、PAYMENT_SOFTWARE_KEY、PAYMENT_MERCHANT_ID），
+并称攻击者可用商户密钥伪造支付回调白嫖额度。
+
+### 16.2 核查结论：不在本仓库
+
+| 检查项 | 结果 |
+|---|---|
+| 仓库内是否存在 README.md | 否（`git ls-files` 92 个文件中没有；全部历史 `--diff-filter=A` 也没有） |
+| 工作区是否出现这 4 个密钥 | 否（全盘 grep 命中 0） |
+| 全部 git 历史是否出现 | 否（`git log --all -p` 里 `sk-` 命中 0，私钥 0） |
+| 构建产物 / 文档是否含密钥 | 否 |
+| 远端分支 | 只有 `main`，与本地一致 |
+
+且报告里的技术栈与本项目不符：它提到 `src/app/api/payment/notify/route.ts`（Next.js App Router），
+本项目是 Vite + Cloudflare Pages Functions + Supabase Edge Functions，回调在
+`backend/functions/payment-notify/index.ts`。结论：**对方扫的是另一个仓库**。
+
+### 16.3 顺带做的真实体检
+
+| 项 | 结论 |
+|---|---|
+| 前端 bundle 是否含密钥 | 无（只有公开的 anon key，本来就在客户端） |
+| anon 身份能否读 `app_secrets` | 不能，`GET /rest/v1/app_secrets?select=key` 返回 `200 []`，RLS 生效 |
+| `chat` / `image` / `video` 是否免登录可调 | 否，入口即 `requireUser(req)` |
+| `payment-notify` 验签 | 用 `PAY_MERCHANT_KEY` 重算 MD5 比对，另有金额校验、幂等、订单存在性校验 |
+| `.env.production` 是否被提交 | 是，但只含 `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`，属公开信息 |
+
+### 16.4 一处需要人工核对的地方
+
+`app_secrets` 里有一把废弃的 `PAY_COMMUNICATE_KEY`（32 位，代码零引用），
+其前 8 位与报告里 `PAYMENT_SOFTWARE_KEY` 的前 8 位只差一个 `0` / `O` 的字形。
+高度怀疑是同一把（OCR 把字母 O 认成了数字 0）。
+
+处理建议：这把 key 在本项目已无任何调用点，可直接在易支付后台重置后作废；
+若确认无关，也可从 `app_secrets` 删除，减少存量攻击面。
+
+### 16.5 已落地的加固
+
+1. **CI 凭证扫描**：`.cnb.yml` 在构建前新增 stage，对 `*.ts/tsx/js/json/md/yml/sh/html/css`
+   匹配 `sk-` 长串、AWS AccessKey、私钥头，命中即 `exit 1` 阻断部署（已本地试跑，零误报）。
+2. **`.gitignore` 明确边界**：写清 `.env.production` 为什么留在仓库、哪些值绝对不许写进去，
+   并补 `*.pem` / `*.key` / `*.p12` / `secrets/` 兜底。
+3. 密钥继续只存 `app_secrets`，后台改完即时生效，不需要发版。

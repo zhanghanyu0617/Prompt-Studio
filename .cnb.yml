@@ -21,6 +21,23 @@ main:
     - imports:
         - https://cnb.cool/zhanghanyu-0617/aiwork-secrets/-/blob/main/cloudflare.yml
       stages:
+        - name: 凭证扫描
+          image: node:20-alpine
+          script: |
+            set -eu
+            hits=$(find . -type f \
+              \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" \
+                 -o -name "*.json" -o -name "*.md" -o -name "*.yml" -o -name "*.yaml" \
+                 -o -name "*.toml" -o -name "*.sh" -o -name "*.html" -o -name "*.css" \) \
+              -not -path "./node_modules/*" -not -path "./dist/*" -not -path "./.git/*" \
+              -not -path "./vibecoding-landing/*" \
+              -exec grep -InE "sk-[A-Za-z0-9]{24,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----" {} + 2>/dev/null || true)
+            if [ -n "$hits" ]; then
+              printf '%s\n' "$hits"
+              echo "发现疑似硬编码凭证，已阻断部署。请改为写入 Supabase app_secrets 或 CI 变量。"
+              exit 1
+            fi
+            echo "凭证扫描通过：未发现硬编码密钥"
         - name: 构建前端
           image: node:20-alpine
           script: |

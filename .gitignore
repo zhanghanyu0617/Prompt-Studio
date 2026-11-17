@@ -5,5 +5,16 @@ dist
 *.local
 .DS_Store
 
+# .env.production 故意留在仓库里：它只含 VITE_SUPABASE_URL 与 VITE_SUPABASE_ANON_KEY，
+# 这两个值本来就会被打进前端 bundle，属于公开信息，删掉反而会让 CI 构建失去配置。
+# ⚠️ 除这两个之外，任何密钥（service_role、AGNES_API_KEY、支付商户密钥、SMTP 授权码）
+#    一律只写 Supabase app_secrets 表，绝不进代码、文档或 .env* 文件。
+
+# 误把私钥文件拖进仓库的兜底
+*.pem
+*.key
+*.p12
+secrets/
+
 # 独立引导页项目（单独仓库部署）
 vibecoding-landing/
