@@ -20,6 +20,7 @@
         "npm:react-dom@^18.3.1",
         "npm:react-router-dom@^6.28.0",
         "npm:react@^18.3.1",
+        "npm:sonner@^2.0.8",
         "npm:tailwindcss@^3.4.14",
         "npm:typescript@^5.6.3",
         "npm:vite@^5.4.11"

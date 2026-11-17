@@ -30,6 +30,9 @@ function resolveSupabaseUrl(): string {
 /** 全站统一的 Supabase 基地址。所有手工拼 URL 的地方都必须用它。 */
 export const SUPABASE_URL = resolveSupabaseUrl()
 
+/** 公开的匿名 key（本来就会打进前端包），手工 fetch 时用来补 apikey 头 */
+export const SUPABASE_ANON_KEY = anonKey
+
 export const supabase = createClient(SUPABASE_URL, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true },
 })
